@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ReelPick — stop scrolling, start watching</title>
+<meta name="description" content="ReelPick learns your taste from films you love and recommends what to watch tonight — by mood, runtime and hidden-gem factor. Free, open source, no account.">
+<meta name="theme-color" content="#0e1116">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#" data-nav="foryou" aria-label="ReelPick home">
+    <span class="brand-mark" aria-hidden="true">▶</span> Reel<span>Pick</span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="Main">
+    <button role="tab" data-nav="foryou" class="tab is-active">For you</button>
+    <button role="tab" data-nav="explore" class="tab">Explore</button>
+    <button role="tab" data-nav="watchlist" class="tab">Watchlist
+      <span class="badge" id="watchlist-count" hidden>0</span></button>
+  </nav>
+  <button class="icon-btn" id="open-settings" aria-label="Settings and data">⚙</button>
+</header>
+
+<main>
+  <!-- ============ FOR YOU ============ -->
+  <section id="view-foryou" class="view">
+    <div class="hero" id="hero">
+      <div class="hero-backdrop" id="hero-backdrop"></div>
+      <div class="hero-body">
+        <p class="eyebrow">Tonight's pick</p>
+        <h1 id="hero-title">What are we watching tonight?</h1>
+        <p class="hero-meta" id="hero-meta"></p>
+        <p class="hero-reason" id="hero-reason"></p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="hero-watchlist">+ Watchlist</button>
+          <button class="btn" id="hero-details">Details</button>
+          <button class="btn btn-ghost" id="hero-shuffle">↻ Another one</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="tonight-panel">
+      <h2>Set the mood</h2>
+      <div class="chips" id="mood-chips" role="group" aria-label="Mood"></div>
+      <div class="tonight-row">
+        <label class="field">Time you've got
+          <select id="max-runtime">
+            <option value="0">No limit</option>
+            <option value="95">Under 1½ hours</option>
+            <option value="120">Under 2 hours</option>
+            <option value="150">Under 2½ hours</option>
+            <option value="180">Under 3 hours</option>
+          </select>
+        </label>
+        <p class="hint" id="pool-status">Loading films…</p>
+      </div>
+    </div>
+
+    <div class="panel" id="taste-panel">
+      <h2 id="taste-title">Teach ReelPick your taste</h2>
+      <p class="hint" id="taste-hint">Tap a few films you love. Every pick after that is
+        ranked against your taste — no account, it all stays in your browser.</p>
+      <div class="taste-grid" id="taste-grid"></div>
+      <button class="btn btn-ghost" id="taste-more">Show different films</button>
+    </div>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>Top picks for you</h2>
+        <span class="hint">ranked by taste match, quality &amp; tonight's mood</span></div>
+      <div class="grid" id="foryou-grid"></div>
+    </section>
+
+    <section class="rail-block" id="because-block" hidden>
+      <div class="rail-head"><h2 id="because-title"></h2></div>
+      <div class="rail" id="because-rail"></div>
+    </section>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>Hidden gems</h2>
+        <span class="hint">highly rated, not enough people have seen them</span></div>
+      <div class="rail" id="gems-rail"></div>
+    </section>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>Wild cards</h2>
+        <span class="hint">a little outside your usual — on purpose</span></div>
+      <div class="rail" id="wild-rail"></div>
+    </section>
+  </section>
+
+  <!-- ============ EXPLORE ============ -->
+  <section id="view-explore" class="view" hidden>
+    <div class="panel">
+      <h2>Explore films</h2>
+      <div class="search-row">
+        <input type="search" id="search-input" placeholder="Search any film… e.g. Nolan, Parasite, 3 Idiots"
+               autocomplete="off" aria-label="Search films">
+        <button class="btn btn-primary" id="search-btn">Search</button>
+      </div>
+      <div class="filters">
+        <label class="field">Genre <select id="filter-genre"><option value="">All genres</option></select></label>
+        <label class="field">Era
+          <select id="filter-era">
+            <option value="">Any era</option>
+            <option value="2020">2020s</option><option value="2010">2010s</option>
+            <option value="2000">2000s</option><option value="1990">1990s</option>
+            <option value="1980">1980s</option><option value="0">Before 1980</option>
+          </select></label>
+        <label class="field">Min. rating
+          <select id="filter-rating">
+            <option value="0">Any</option><option value="7">7.0+</option>
+            <option value="7.5">7.5+</option><option value="8">8.0+</option>
+          </select></label>
+        <label class="field">Sort
+          <select id="filter-sort">
+            <option value="match">Best match for me</option>
+            <option value="rating">Highest rated</option>
+            <option value="popular">Most popular</option>
+            <option value="newest">Newest</option>
+            <option value="shortest">Shortest</option>
+            <option value="gem">Hidden gems</option>
+          </select></label>
+      </div>
+      <p class="hint" id="explore-status"></p>
+    </div>
+    <div class="grid" id="explore-grid"></div>
+    <div class="load-more-row">
+      <button class="btn" id="explore-more">Load more films</button>
+    </div>
+  </section>
+
+  <!-- ============ WATCHLIST ============ -->
+  <section id="view-watchlist" class="view" hidden>
+    <div class="panel">
+      <h2>Your watchlist</h2>
+      <p class="hint" id="watchlist-hint">Saved in your browser only. Export it any time —
+        it's your data.</p>
+      <div class="watchlist-actions">
+        <button class="btn btn-primary" id="pick-tonight">🎲 Pick one for tonight</button>
+        <button class="btn" id="export-btn">Export</button>
+        <label class="btn file-btn">Import
+          <input type="file" id="import-file" accept="application/json" hidden></label>
+        <button class="btn btn-ghost" id="share-btn">Copy share link</button>
+      </div>
+      <p class="pick-result" id="pick-result" aria-live="polite"></p>
+    </div>
+    <div class="grid" id="watchlist-grid"></div>
+    <div class="empty" id="watchlist-empty" hidden>
+      <p>Nothing here yet.</p>
+      <p class="hint">Tap <strong>+ Watchlist</strong> on any film and it'll wait for you here.</p>
+      <button class="btn btn-primary" data-nav="foryou">Find something to watch</button>
+    </div>
+    <section class="rail-block" id="watched-block" hidden>
+      <div class="rail-head"><h2>Watched</h2>
+        <span class="hint">rate them — your stars sharpen future picks</span></div>
+      <div class="grid" id="watched-grid"></div>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <p><strong>ReelPick</strong> is free &amp; open source (MIT). Film data and posters via
+    <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Cinemeta</a>,
+    Stremio's official open addon — no API key, no account, no tracking.
+    Your taste profile and watchlist never leave this browser.</p>
+  <p class="hint">How picks work: content-based filtering over genre, director, cast and
+    synopsis, blended with a quality prior, tonight's mood, a hidden-gem bonus and
+    diversity re-ranking (MMR). <a href="https://github.com/sujxy/reelpick" target="_blank" rel="noopener">Read the code</a>.</p>
+</footer>
+
+<!-- ============ DETAIL MODAL ============ -->
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <article class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="icon-btn modal-close" id="modal-close" aria-label="Close">✕</button>
+    <div class="modal-hero" id="modal-hero"></div>
+    <div class="modal-body">
+      <h2 id="modal-title"></h2>
+      <p class="modal-meta" id="modal-meta"></p>
+      <p class="modal-reason" id="modal-reason"></p>
+      <p id="modal-desc"></p>
+      <p class="modal-credits" id="modal-credits"></p>
+      <div class="modal-actions" id="modal-actions"></div>
+      <div class="rate-row" id="rate-row">
+        <span>Seen it? Rate it:</span>
+        <span class="stars" id="stars"></span>
+      </div>
+      <h3>More like this</h3>
+      <div class="rail rail-small" id="modal-similar"></div>
+    </div>
+  </article>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div class="modal-backdrop" id="settings-backdrop" hidden>
+  <article class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <button class="icon-btn modal-close" id="settings-close" aria-label="Close">✕</button>
+    <div class="modal-body">
+      <h2 id="settings-title">Settings &amp; your data</h2>
+      <p class="hint">Everything ReelPick knows about you lives in this browser's
+        local storage. Nothing is sent anywhere.</p>
+      <div id="taste-summary"></div>
+      <div class="settings-actions">
+        <button class="btn" id="settings-export">Export watchlist &amp; taste (JSON)</button>
+        <button class="btn btn-danger" id="reset-btn">Reset everything</button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="data/seed.js"></script>
+<script src="js/recommender.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

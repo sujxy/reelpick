@@ -1,0 +1,758 @@
+// ReelPick UI. Vanilla JS, no build step, no dependencies.
+// Data: Cinemeta (Stremio's official open addon) — free, no API key.
+// State: localStorage only. Nothing about you leaves the browser.
+"use strict";
+
+const API = "https://v3-cinemeta.strem.io";
+const LS_STATE = "reelpick.v1";
+const LS_POOL = "reelpick.pool.v1";
+const R = window.Recommender;
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+/* ---------------- state ---------------- */
+const blankState = () => ({
+  liked: {}, watchlist: {}, passed: {}, watched: {}, ratings: {},
+  mood: "any", maxRuntime: 0,
+});
+let state = loadState();
+function loadState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_STATE));
+    return raw ? { ...blankState(), ...raw } : blankState();
+  } catch { return blankState(); }
+}
+function saveState() {
+  try { localStorage.setItem(LS_STATE, JSON.stringify(state)); } catch { /* full/blocked */ }
+  updateWatchlistBadge();
+}
+const inMap = (map, id) => Object.prototype.hasOwnProperty.call(state[map], id);
+
+/* ---------------- movie pool ---------------- */
+const pool = new Map(); // id -> movie
+function addToPool(movie) {
+  if (!movie || !movie.id || !movie.title) return false;
+  const prev = pool.get(movie.id);
+  // Prefer the richer record (seed/detail over bare search hits).
+  const richness = (m) => (m.description ? 2 : 0) + (m.genres?.length ? 1 : 0) +
+    (m.director?.length ? 1 : 0) + (m.rating ? 1 : 0);
+  if (!prev || richness(movie) >= richness(prev)) {
+    pool.set(movie.id, { ...prev, ...movie });
+    return true;
+  }
+  return false;
+}
+(window.SEED_MOVIES || []).forEach(addToPool);
+try {
+  const cached = JSON.parse(localStorage.getItem(LS_POOL));
+  if (cached && Date.now() - cached.ts < 12 * 3600 * 1000) {
+    cached.movies.forEach(addToPool);
+  }
+} catch { /* ignore */ }
+
+function slim(m) {
+  return {
+    id: m.imdb_id || m.id,
+    title: m.name,
+    year: parseInt(m.year || m.releaseInfo, 10) || null,
+    released: m.released || null,
+    rating: parseFloat(m.imdbRating) || null,
+    runtime: parseInt(m.runtime, 10) || null,
+    genres: m.genres || m.genre || [],
+    director: m.director || [],
+    cast: (m.cast || []).slice(0, 4),
+    country: m.country || "",
+    description: m.description || "",
+    poster: (m.poster || "").replace("/poster/small/", "/poster/medium/"),
+    background: m.background || "",
+    popularity: m.popularities?.moviedb ?? m.popularity ?? 0,
+    trailer: m.trailers?.[0]?.source || null,
+    awards: m.awards || "",
+  };
+}
+
+const TODAY = new Date();
+function isRecommendable(m) {
+  if (!m.poster || !m.description || !m.genres?.length) return false;
+  if (m.genres.includes("Adult")) return false;
+  if (m.released && new Date(m.released) > TODAY) return false;
+  if (m.year && m.year > TODAY.getFullYear()) return false;
+  if (m.rating && m.rating < 5.8) return false;
+  if (m.runtime && (m.runtime < 40 || m.runtime > 270)) return false;
+  return true;
+}
+
+async function fetchCatalog(path) {
+  const res = await fetch(`${API}/catalog/movie/${path}.json`);
+  if (!res.ok) throw new Error(`catalog ${path}: ${res.status}`);
+  const data = await res.json();
+  let added = 0;
+  (data.metas || []).forEach((m) => { if (addToPool(slim(m))) added++; });
+  return added;
+}
+
+function cachePool() {
+  try {
+    const movies = [...pool.values()].filter(isRecommendable).slice(0, 450);
+    localStorage.setItem(LS_POOL, JSON.stringify({ ts: Date.now(), movies }));
+  } catch { /* ignore */ }
+}
+
+let poolStatus = "";
+async function refreshPool() {
+  const jobs = [
+    "top/skip=0", "top/skip=50", "imdbRating/skip=0", "imdbRating/skip=50",
+  ];
+  const moodGenres = Object.keys(R.MOODS[state.mood]?.genres || {}).slice(0, 2);
+  moodGenres.forEach((g) => jobs.push(`top/genre=${encodeURIComponent(g)}&skip=0`));
+  const results = await Promise.allSettled(jobs.map(fetchCatalog));
+  const ok = results.filter((r) => r.status === "fulfilled").length;
+  poolStatus = ok
+    ? `${[...pool.values()].filter(isRecommendable).length} films in the pool · live catalogue updated`
+    : "Offline mode — recommending from the built-in starter catalogue";
+  cachePool();
+  renderAll();
+}
+
+/* ---------------- taste profile & scoring ---------------- */
+function profileEntries() {
+  const weights = new Map();
+  const bump = (id, w) => weights.set(id, (weights.get(id) || 0) + w);
+  Object.keys(state.liked).forEach((id) => bump(id, 1));
+  Object.keys(state.watchlist).forEach((id) => bump(id, 0.55));
+  Object.entries(state.ratings).forEach(([id, stars]) => bump(id, (stars - 3) * 0.55));
+  Object.keys(state.watched).forEach((id) => { if (!state.ratings[id]) bump(id, 0.15); });
+  Object.keys(state.passed).forEach((id) => bump(id, -0.85));
+  const entries = [];
+  for (const [id, w] of weights) {
+    const movie = pool.get(id) || state.liked[id] || state.watchlist[id] ||
+      state.watched[id] || state.passed[id];
+    if (movie) entries.push({ movie, weight: Math.max(-1, Math.min(1.3, w)) });
+  }
+  return entries;
+}
+function tasteContext() {
+  const entries = profileEntries();
+  const positives = entries.filter((e) => e.weight > 0.3).length;
+  return {
+    profile: R.buildProfile(entries),
+    hasProfile: positives >= 2,
+    mood: state.mood,
+    maxRuntime: state.maxRuntime,
+    liked: Object.values(state.liked),
+  };
+}
+function scoredPool(ctx, { includeSaved = false } = {}) {
+  return [...pool.values()]
+    .filter(isRecommendable)
+    .filter((m) => !inMap("passed", m.id) && !inMap("liked", m.id) &&
+      !inMap("watched", m.id) && (includeSaved || !inMap("watchlist", m.id)))
+    .map((movie) => ({ movie, ...R.score(movie, ctx) }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/* ---------------- rendering helpers ---------------- */
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const metaLine = (m) => [m.year, m.runtime ? `${m.runtime} min` : null,
+  (m.genres || []).slice(0, 3).join(" · ")].filter(Boolean).join("  ·  ");
+
+function cardHTML({ movie: m, match }, ctx, variant = "discover") {
+  const reason = ctx ? R.reasons(m, ctx)[0] : "";
+  const saved = inMap("watchlist", m.id);
+  const loved = inMap("liked", m.id);
+  const actions = variant === "watchlist"
+    ? `<button class="mini-btn" data-action="watched" data-id="${m.id}">✓ Watched</button>
+       <button class="mini-btn ${loved ? "is-loved" : ""}" data-action="like" data-id="${m.id}">♥</button>
+       <button class="mini-btn" data-action="watchlist" data-id="${m.id}">Remove</button>`
+    : variant === "watched"
+    ? `<button class="mini-btn ${loved ? "is-loved" : ""}" data-action="like" data-id="${m.id}">♥ Love</button>
+       <button class="mini-btn" data-action="details" data-id="${m.id}">Rate ★</button>`
+    : `<button class="mini-btn ${saved ? "is-on" : ""}" data-action="watchlist" data-id="${m.id}">
+         ${saved ? "✓ Saved" : "+ List"}</button>
+       <button class="mini-btn ${loved ? "is-loved" : ""}" data-action="like" data-id="${m.id}">♥</button>
+       <button class="mini-btn" data-action="pass" data-id="${m.id}" title="Not for me">✕</button>`;
+  return `<article class="card">
+    <button class="poster-wrap" data-action="details" data-id="${m.id}"
+      aria-label="Details for ${esc(m.title)}">
+      <img src="${esc(m.poster)}" alt="${esc(m.title)} poster" loading="lazy"
+           onerror="this.style.display='none'">
+      ${match ? `<span class="match">${match}% match</span>` : ""}
+      ${m.rating ? `<span class="rating-chip">★ ${m.rating.toFixed(1)}</span>` : ""}
+    </button>
+    <div class="card-body">
+      <div class="card-title" data-action="details" data-id="${m.id}">${esc(m.title)}</div>
+      <div class="card-meta">${esc(metaLine(m))}</div>
+      ${reason ? `<div class="card-reason">${esc(reason)}</div>` : ""}
+      <div class="card-actions">${actions}</div>
+    </div>
+  </article>`;
+}
+const renderCards = (el, items, ctx, variant) => {
+  el.innerHTML = items.map((it) => cardHTML(it, ctx, variant)).join("");
+};
+
+let toastTimer;
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/* ---------------- For You ---------------- */
+let heroMovie = null;
+let heroCandidates = [];
+
+function renderHero(ctx, picks) {
+  heroCandidates = picks.slice(0, 10);
+  if (!heroMovie || !heroCandidates.some((p) => p.movie.id === heroMovie.id)) {
+    heroMovie = heroCandidates[0]?.movie || null;
+  }
+  if (!heroMovie) return;
+  const scored = heroCandidates.find((p) => p.movie.id === heroMovie.id);
+  $("#hero-backdrop").style.backgroundImage =
+    `url("${heroMovie.background || heroMovie.poster}")`;
+  $("#hero-title").textContent = heroMovie.title;
+  $("#hero-meta").textContent =
+    `${scored ? scored.match + "% match  ·  " : ""}${metaLine(heroMovie)}` +
+    (heroMovie.rating ? `  ·  ★ ${heroMovie.rating.toFixed(1)}` : "");
+  $("#hero-reason").textContent = R.reasons(heroMovie, ctx).join("  ·  ");
+  const btn = $("#hero-watchlist");
+  btn.textContent = inMap("watchlist", heroMovie.id) ? "✓ In your watchlist" : "+ Watchlist";
+  btn.classList.toggle("is-on", inMap("watchlist", heroMovie.id));
+}
+
+let tasteOffset = 0;
+function renderTaste() {
+  const loved = Object.keys(state.liked).length;
+  const seed = (window.SEED_MOVIES || [])
+    .slice().sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  const items = [];
+  for (let i = 0; i < 18 && i < seed.length; i++) {
+    items.push(seed[(tasteOffset + i) % seed.length]);
+  }
+  $("#taste-grid").innerHTML = items.map((m) => `
+    <button class="taste-item ${inMap("liked", m.id) ? "is-loved" : ""}"
+      data-action="like" data-id="${m.id}" aria-pressed="${inMap("liked", m.id)}"
+      title="${esc(m.title)} (${m.year || ""})">
+      <img src="${esc(m.poster)}" alt="" loading="lazy" onerror="this.style.display='none'">
+      <span class="taste-label">${esc(m.title)}</span>
+    </button>`).join("");
+  if (loved >= 5) {
+    $("#taste-title").textContent = "Your taste profile";
+    const tops = topTaste();
+    $("#taste-hint").textContent =
+      `Based on ${loved} loved films${tops ? " — you lean towards " + tops : ""}. ` +
+      "Keep tapping films you love (or ✕ the ones you don't) and picks keep sharpening.";
+  } else {
+    $("#taste-title").textContent = "Teach ReelPick your taste";
+    $("#taste-hint").textContent =
+      `Tap a few films you love (${loved}/5 is a great start). Every pick after that is ` +
+      "ranked against your taste — no account, it all stays in your browser.";
+  }
+}
+function topTaste() {
+  const counts = {};
+  Object.values(state.liked).forEach((m) =>
+    (m.genres || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([g]) => g);
+  return top.length ? top.join(", ") : "";
+}
+
+function renderForYou() {
+  const ctx = tasteContext();
+  const scored = scoredPool(ctx);
+  const picks = R.mmr(scored.slice(0, 80), 18);
+  renderHero(ctx, picks);
+  renderTaste();
+  renderCards($("#foryou-grid"), picks.slice(0, 12), ctx);
+  $("#pool-status").textContent = poolStatus ||
+    `${[...pool.values()].filter(isRecommendable).length} films in the pool`;
+
+  // Because you loved X
+  const likedList = Object.values(state.liked);
+  const becauseBlock = $("#because-block");
+  if (likedList.length) {
+    const anchor = likedList[likedList.length - 1];
+    const sims = R.similar(anchor,
+      [...pool.values()].filter((m) => isRecommendable(m) &&
+        !inMap("liked", m.id) && !inMap("passed", m.id) && !inMap("watched", m.id)), 12);
+    if (sims.length) {
+      becauseBlock.hidden = false;
+      $("#because-title").textContent = `Because you loved ${anchor.title}`;
+      renderCards($("#because-rail"),
+        sims.map((movie) => ({ movie, ...R.score(movie, ctx) })), ctx);
+    } else becauseBlock.hidden = true;
+  } else becauseBlock.hidden = true;
+
+  // Hidden gems: quality high, popularity low, still taste-aware.
+  const gems = scored
+    .filter((s) => (s.movie.rating || 0) >= 7.6 && s.parts.novelty > 0.35)
+    .sort((a, b) => b.parts.novelty + b.score * 0.4 - (a.parts.novelty + a.score * 0.4));
+  renderCards($("#gems-rail"), R.mmr(gems.slice(0, 40), 12, 0.65), ctx);
+
+  // Wild cards: great films a bit outside the profile (epsilon exploration).
+  const wild = scored
+    .filter((s) => s.parts.quality > 0.55 && (!ctx.hasProfile || s.parts.sim < 0.22))
+    .sort((a, b) => b.parts.quality - a.parts.quality);
+  renderCards($("#wild-rail"), R.mmr(wild.slice(0, 50), 12, 0.55), ctx);
+}
+
+/* ---------------- Explore ---------------- */
+let exploreSkip = 100;
+let searchResults = null;
+
+function exploreItems(ctx) {
+  const genre = $("#filter-genre").value;
+  const era = $("#filter-era").value;
+  const minRating = parseFloat($("#filter-rating").value) || 0;
+  const sort = $("#filter-sort").value;
+  let items = (searchResults || [...pool.values()].filter(isRecommendable))
+    .filter((m) => !genre || (m.genres || []).includes(genre))
+    .filter((m) => {
+      if (era === "") return true;
+      if (era === "0") return m.year && m.year < 1980;
+      const start = parseInt(era, 10);
+      return m.year >= start && m.year < start + 10;
+    })
+    .filter((m) => (m.rating || 0) >= minRating)
+    .map((movie) => ({ movie, ...R.score(movie, ctx) }));
+  const by = {
+    match: (a, b) => b.score - a.score,
+    rating: (a, b) => (b.movie.rating || 0) - (a.movie.rating || 0),
+    popular: (a, b) => (b.movie.popularity || 0) - (a.movie.popularity || 0),
+    newest: (a, b) => (b.movie.year || 0) - (a.movie.year || 0),
+    shortest: (a, b) => (a.movie.runtime || 999) - (b.movie.runtime || 999),
+    gem: (a, b) => b.parts.novelty - a.parts.novelty,
+  }[sort];
+  items.sort(by);
+  return items.slice(0, 60);
+}
+function renderExplore() {
+  const ctx = tasteContext();
+  const items = exploreItems(ctx);
+  renderCards($("#explore-grid"), items, ctx);
+  $("#explore-status").textContent = searchResults
+    ? `${items.length} result${items.length === 1 ? "" : "s"} — clear the search to browse everything`
+    : `Showing ${items.length} films from a pool of ${[...pool.values()].filter(isRecommendable).length}`;
+}
+
+async function runSearch() {
+  const q = $("#search-input").value.trim();
+  if (!q) { searchResults = null; renderExplore(); return; }
+  $("#explore-status").textContent = `Searching for “${q}”…`;
+  try {
+    const res = await fetch(
+      `${API}/catalog/movie/top/search=${encodeURIComponent(q)}.json`);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    const hits = (data.metas || []).slice(0, 14);
+    // Search hits are bare; fetch full metadata so cards can be scored.
+    const details = await Promise.allSettled(hits.map(async (h) => {
+      const r = await fetch(`${API}/meta/movie/${h.id}.json`);
+      if (!r.ok) throw new Error(String(r.status));
+      return slim((await r.json()).meta);
+    }));
+    searchResults = details.filter((d) => d.status === "fulfilled")
+      .map((d) => d.value);
+    searchResults.forEach(addToPool);
+    if (!searchResults.length) toast(`No films found for “${q}”`);
+  } catch {
+    // Offline fallback: search what we already have.
+    const needle = q.toLowerCase();
+    searchResults = [...pool.values()].filter((m) =>
+      m.title.toLowerCase().includes(needle) ||
+      (m.director || []).join(" ").toLowerCase().includes(needle) ||
+      (m.cast || []).join(" ").toLowerCase().includes(needle));
+    toast("Live search unreachable — showing matches from your local pool");
+  }
+  renderExplore();
+}
+
+/* ---------------- Watchlist ---------------- */
+function updateWatchlistBadge() {
+  const n = Object.keys(state.watchlist).length;
+  const badge = $("#watchlist-count");
+  badge.textContent = n;
+  badge.hidden = n === 0;
+}
+function renderWatchlist() {
+  const ctx = tasteContext();
+  const items = Object.values(state.watchlist)
+    .map((movie) => ({ movie, ...R.score(movie, ctx) }))
+    .sort((a, b) => b.score - a.score);
+  renderCards($("#watchlist-grid"), items, ctx, "watchlist");
+  $("#watchlist-empty").hidden = items.length > 0;
+  $("#watchlist-hint").textContent = items.length
+    ? `${items.length} film${items.length === 1 ? "" : "s"} saved, best match first. ` +
+      "Saved in your browser only — export any time, it's your data."
+    : "Saved in your browser only. Export it any time — it's your data.";
+  const watched = Object.values(state.watched)
+    .map((movie) => ({ movie, match: null }));
+  $("#watched-block").hidden = watched.length === 0;
+  renderCards($("#watched-grid"), watched, null, "watched");
+}
+
+function pickTonight() {
+  const ctx = tasteContext();
+  const items = Object.values(state.watchlist)
+    .filter((m) => !state.maxRuntime || !m.runtime || m.runtime <= state.maxRuntime + 15)
+    .map((movie) => ({ movie, ...R.score(movie, ctx) }));
+  if (!items.length) {
+    $("#pick-result").textContent =
+      "Your watchlist is empty (or everything is longer than your time budget). Add a few films first.";
+    return;
+  }
+  // Weighted random: better matches are likelier, but it's still a surprise.
+  const weights = items.map((i) => Math.exp(i.score * 4));
+  let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+  let chosen = items[0];
+  for (let i = 0; i < items.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) { chosen = items[i]; break; }
+  }
+  $("#pick-result").innerHTML =
+    `Tonight: <a href="#" data-action="details" data-id="${chosen.movie.id}">` +
+    `${esc(chosen.movie.title)}</a> (${chosen.movie.year || ""}) — ` +
+    `${esc(R.reasons(chosen.movie, ctx)[0] || "trust the process")}. No more scrolling.`;
+}
+
+/* ---------------- detail modal ---------------- */
+let modalMovie = null;
+function openDetails(id) {
+  const m = pool.get(id) || state.watchlist[id] || state.liked[id] || state.watched[id];
+  if (!m) return;
+  modalMovie = m;
+  const ctx = tasteContext();
+  const scored = R.score(m, ctx);
+  $("#modal-hero").style.backgroundImage = `url("${m.background || m.poster}")`;
+  $("#modal-title").textContent = m.title;
+  $("#modal-meta").textContent =
+    `${scored.match}% match  ·  ${metaLine(m)}` +
+    (m.rating ? `  ·  ★ ${m.rating.toFixed(1)}` : "") +
+    (m.country ? `  ·  ${m.country}` : "");
+  $("#modal-reason").textContent = R.reasons(m, ctx).join("  ·  ");
+  $("#modal-desc").textContent = m.description || "";
+  $("#modal-credits").innerHTML =
+    (m.director?.length ? `<strong>Directed by</strong> ${esc(m.director.join(", "))}<br>` : "") +
+    (m.cast?.length ? `<strong>Starring</strong> ${esc(m.cast.join(", "))}<br>` : "") +
+    (m.awards ? `<strong>Awards</strong> ${esc(m.awards)}` : "");
+  renderModalActions();
+  renderStars();
+  const sims = R.similar(m, [...pool.values()].filter(isRecommendable), 10);
+  renderCards($("#modal-similar"),
+    sims.map((movie) => ({ movie, ...R.score(movie, ctx) })), ctx);
+  $("#modal-backdrop").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+function renderModalActions() {
+  const m = modalMovie;
+  if (!m) return;
+  const saved = inMap("watchlist", m.id);
+  const loved = inMap("liked", m.id);
+  $("#modal-actions").innerHTML = `
+    <button class="btn ${saved ? "is-on" : "btn-primary"}" data-action="watchlist" data-id="${m.id}">
+      ${saved ? "✓ In watchlist" : "+ Watchlist"}</button>
+    <button class="btn" data-action="like" data-id="${m.id}">${loved ? "♥ Loved" : "♡ Love it"}</button>
+    <button class="btn btn-ghost" data-action="pass" data-id="${m.id}">Not for me</button>
+    ${m.trailer ? `<a class="btn" target="_blank" rel="noopener"
+      href="https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer)}">▶ Trailer</a>` : ""}
+    <a class="btn btn-ghost" target="_blank" rel="noopener"
+      href="https://www.imdb.com/title/${m.id}/">IMDb</a>
+    <a class="btn btn-ghost" target="_blank" rel="noopener"
+      href="https://letterboxd.com/imdb/${m.id}/">Letterboxd</a>`;
+}
+function renderStars() {
+  const current = state.ratings[modalMovie?.id] || 0;
+  $("#stars").innerHTML = [1, 2, 3, 4, 5].map((n) =>
+    `<button data-star="${n}" class="${n <= current ? "is-lit" : ""}"
+      aria-label="Rate ${n} stars">★</button>`).join("");
+}
+function closeModal() {
+  $("#modal-backdrop").hidden = true;
+  $("#settings-backdrop").hidden = true;
+  document.body.style.overflow = "";
+}
+
+/* ---------------- actions ---------------- */
+function snapshot(m) {
+  const { id, title, year, rating, runtime, genres, director, cast, country,
+          description, poster, background, popularity, trailer, awards } = m;
+  return { id, title, year, rating, runtime, genres, director, cast, country,
+           description, poster, background, popularity, trailer, awards };
+}
+function toggleIn(map, movie, onMsg, offMsg) {
+  if (inMap(map, movie.id)) { delete state[map][movie.id]; toast(offMsg); }
+  else { state[map][movie.id] = snapshot(movie); toast(onMsg); }
+}
+function handleAction(action, id) {
+  const movie = pool.get(id) || state.watchlist[id] || state.liked[id] ||
+    state.watched[id] || (window.SEED_MOVIES || []).find((m) => m.id === id);
+  if (!movie) return;
+  if (action === "details") { openDetails(id); return; }
+  if (action === "watchlist") {
+    toggleIn("watchlist", movie, `Saved “${movie.title}” to your watchlist`,
+      `Removed “${movie.title}” from your watchlist`);
+  } else if (action === "like") {
+    toggleIn("liked", movie, `♥ Loved “${movie.title}” — picks updated`,
+      `Un-loved “${movie.title}”`);
+    delete state.passed[id];
+  } else if (action === "pass") {
+    state.passed[id] = snapshot(movie);
+    delete state.liked[id];
+    toast(`Got it — fewer films like “${movie.title}”`);
+    if (modalMovie?.id === id) closeModal();
+  } else if (action === "watched") {
+    state.watched[id] = snapshot(movie);
+    delete state.watchlist[id];
+    toast(`Marked “${movie.title}” as watched — rate it below to sharpen picks`);
+  }
+  saveState();
+  renderAll();
+  if (!$("#modal-backdrop").hidden && modalMovie?.id === id) {
+    renderModalActions(); renderStars();
+  }
+}
+document.addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-nav]");
+  if (nav) { e.preventDefault(); switchView(nav.dataset.nav); return; }
+  const star = e.target.closest("[data-star]");
+  if (star && modalMovie) {
+    const n = parseInt(star.dataset.star, 10);
+    state.ratings[modalMovie.id] = n;
+    state.watched[modalMovie.id] = snapshot(modalMovie);
+    delete state.watchlist[modalMovie.id];
+    if (n >= 4) state.liked[modalMovie.id] = snapshot(modalMovie);
+    saveState(); renderStars(); renderAll();
+    toast(`Rated “${modalMovie.title}” ${n}★`);
+    return;
+  }
+  const el = e.target.closest("[data-action]");
+  if (el) { e.preventDefault(); handleAction(el.dataset.action, el.dataset.id); }
+});
+
+/* ---------------- navigation ---------------- */
+function switchView(name) {
+  ["foryou", "explore", "watchlist"].forEach((v) => {
+    $(`#view-${v}`).hidden = v !== name;
+  });
+  $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.nav === name));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (name === "explore") renderExplore();
+  if (name === "watchlist") renderWatchlist();
+}
+function renderAll() {
+  renderForYou();
+  if (!$("#view-explore").hidden) renderExplore();
+  if (!$("#view-watchlist").hidden) renderWatchlist();
+  updateWatchlistBadge();
+}
+
+/* ---------------- export / import / share ---------------- */
+function exportData() {
+  const payload = { app: "reelpick", version: 1,
+    exportedAt: new Date().toISOString(), state };
+  const blob = new Blob([JSON.stringify(payload, null, 2)],
+    { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "reelpick-watchlist.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("Exported your watchlist & taste profile");
+}
+async function importData(file) {
+  try {
+    const payload = JSON.parse(await file.text());
+    const incoming = payload.state || payload;
+    if (!incoming || typeof incoming !== "object" || !incoming.watchlist) {
+      throw new Error("bad file");
+    }
+    state = { ...blankState(), ...incoming };
+    Object.values(state.watchlist).forEach(addToPool);
+    Object.values(state.liked).forEach(addToPool);
+    saveState(); renderAll();
+    toast("Imported — welcome back");
+  } catch { toast("That file doesn't look like a ReelPick export"); }
+}
+async function shareLink() {
+  const ids = Object.keys(state.watchlist);
+  if (!ids.length) { toast("Add something to your watchlist first"); return; }
+  const url = `${location.origin}${location.pathname}#w=${ids.join(",")}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Share link copied — whoever opens it gets these films in their watchlist");
+  } catch { window.prompt("Copy your share link:", url); }
+}
+async function importFromHash() {
+  const match = location.hash.match(/#w=([tt0-9,]+)/);
+  if (!match) return;
+  const ids = match[1].split(",").filter((id) => /^tt\d+$/.test(id)).slice(0, 50);
+  history.replaceState(null, "", location.pathname);
+  if (!ids.length) return;
+  toast(`Adding ${ids.length} shared film${ids.length === 1 ? "" : "s"}…`);
+  const results = await Promise.allSettled(ids.map(async (id) => {
+    if (state.watchlist[id]) return;
+    const known = pool.get(id);
+    if (known) { state.watchlist[id] = snapshot(known); return; }
+    const r = await fetch(`${API}/meta/movie/${id}.json`);
+    if (!r.ok) throw new Error(String(r.status));
+    const movie = slim((await r.json()).meta);
+    addToPool(movie);
+    state.watchlist[id] = snapshot(movie);
+  }));
+  saveState(); renderAll(); switchView("watchlist");
+  const ok = results.filter((r) => r.status === "fulfilled").length;
+  toast(`Added ${ok} shared film${ok === 1 ? "" : "s"} to your watchlist`);
+}
+
+/* ---------------- wiring ---------------- */
+function init() {
+  // Mood chips
+  $("#mood-chips").innerHTML = Object.entries(R.MOODS).map(([key, mood]) =>
+    `<button class="chip ${state.mood === key ? "is-active" : ""}" data-mood="${key}">
+       ${mood.label}</button>`).join("");
+  $("#mood-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-mood]");
+    if (!chip) return;
+    state.mood = chip.dataset.mood;
+    saveState();
+    $$("#mood-chips .chip").forEach((c) =>
+      c.classList.toggle("is-active", c.dataset.mood === state.mood));
+    heroMovie = null;
+    renderForYou();
+    refreshPool();
+  });
+  const runtimeSel = $("#max-runtime");
+  runtimeSel.value = String(state.maxRuntime || 0);
+  runtimeSel.addEventListener("change", () => {
+    state.maxRuntime = parseInt(runtimeSel.value, 10) || 0;
+    saveState(); heroMovie = null; renderForYou();
+  });
+
+  // Genre filter options
+  const genres = ["Action", "Adventure", "Animation", "Biography", "Comedy",
+    "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror",
+    "Mystery", "Romance", "Sci-Fi", "Sport", "Thriller", "War", "Western"];
+  $("#filter-genre").innerHTML = `<option value="">All genres</option>` +
+    genres.map((g) => `<option>${g}</option>`).join("");
+  ["filter-genre", "filter-era", "filter-rating", "filter-sort"].forEach((id) =>
+    $(`#${id}`).addEventListener("change", async () => {
+      if (id === "filter-genre" && $("#filter-genre").value) {
+        const g = $("#filter-genre").value;
+        const have = [...pool.values()]
+          .filter((m) => (m.genres || []).includes(g)).length;
+        if (have < 40) {
+          $("#explore-status").textContent = `Loading more ${g} films…`;
+          try {
+            await fetchCatalog(`top/genre=${encodeURIComponent(g)}&skip=0`);
+            await fetchCatalog(`top/genre=${encodeURIComponent(g)}&skip=50`);
+            cachePool();
+          } catch { /* offline: show what we have */ }
+        }
+      }
+      renderExplore();
+    }));
+
+  $("#search-btn").addEventListener("click", runSearch);
+  $("#search-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") runSearch();
+  });
+  $("#search-input").addEventListener("input", (e) => {
+    if (!e.target.value.trim() && searchResults) {
+      searchResults = null; renderExplore();
+    }
+  });
+  $("#explore-more").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = "Loading…";
+    const g = $("#filter-genre").value;
+    try {
+      await fetchCatalog(g
+        ? `top/genre=${encodeURIComponent(g)}&skip=${exploreSkip}`
+        : `top/skip=${exploreSkip}`);
+      exploreSkip += 50;
+      cachePool();
+    } catch { toast("Couldn't load more right now — check your connection"); }
+    e.target.disabled = false;
+    e.target.textContent = "Load more films";
+    renderExplore();
+  });
+
+  $("#hero-watchlist").addEventListener("click", () => {
+    if (heroMovie) handleAction("watchlist", heroMovie.id);
+  });
+  $("#hero-details").addEventListener("click", () => {
+    if (heroMovie) openDetails(heroMovie.id);
+  });
+  $("#hero-shuffle").addEventListener("click", () => {
+    if (heroCandidates.length < 2) return;
+    // Weighted shuffle: top picks stay likelier than the tail.
+    const weights = heroCandidates.map((_, i) => 1 / (i + 1));
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < heroCandidates.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) { heroMovie = heroCandidates[i].movie; break; }
+    }
+    renderForYou();
+  });
+  $("#taste-more").addEventListener("click", () => {
+    tasteOffset = (tasteOffset + 18) % Math.max(1, (window.SEED_MOVIES || []).length);
+    renderTaste();
+  });
+
+  $("#pick-tonight").addEventListener("click", pickTonight);
+  $("#export-btn").addEventListener("click", exportData);
+  $("#share-btn").addEventListener("click", shareLink);
+  $("#import-file").addEventListener("change", (e) => {
+    if (e.target.files[0]) importData(e.target.files[0]);
+    e.target.value = "";
+  });
+
+  $("#modal-close").addEventListener("click", closeModal);
+  $("#modal-backdrop").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  $("#settings-backdrop").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  $("#open-settings").addEventListener("click", () => {
+    const loved = Object.keys(state.liked).length;
+    const saved = Object.keys(state.watchlist).length;
+    const watched = Object.keys(state.watched).length;
+    const passed = Object.keys(state.passed).length;
+    $("#taste-summary").innerHTML =
+      `<p>♥ ${loved} loved · 🔖 ${saved} in watchlist · ✓ ${watched} watched · ✕ ${passed} passed` +
+      (topTaste() ? `<br>Your taste leans: <strong>${esc(topTaste())}</strong>` : "") + "</p>";
+    $("#settings-backdrop").hidden = false;
+  });
+  $("#settings-close").addEventListener("click", closeModal);
+  $("#settings-export").addEventListener("click", exportData);
+  $("#reset-btn").addEventListener("click", () => {
+    if (!window.confirm("Reset your taste profile, watchlist and ratings? This can't be undone.")) return;
+    state = blankState();
+    saveState(); closeModal(); heroMovie = null; renderAll();
+    toast("Fresh start — teach ReelPick your taste again");
+  });
+
+  // Restore saved films into the pool so they render/score offline.
+  [state.liked, state.watchlist, state.watched].forEach((map) =>
+    Object.values(map).forEach(addToPool));
+
+  renderAll();
+  refreshPool();
+  importFromHash();
+
+  if ("serviceWorker" in navigator &&
+      (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* optional */ });
+  }
+}
+document.addEventListener("DOMContentLoaded", init);

@@ -1,0 +1,12 @@
+{
+  "name": "reelpick",
+  "version": "1.0.0",
+  "description": "Stop scrolling, start watching. Movie picks ranked by your taste, mood and time.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/recommender.test.js",
+    "start": "python3 -m http.server 8000",
+    "seed": "node scripts/build-seed.mjs"
+  }
+}
