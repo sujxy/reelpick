@@ -1,10 +1,36 @@
 {
-  "name": "ReelPick",
-  "short_name": "ReelPick",
-  "description": "Stop scrolling, start watching. Movie picks ranked by your taste, mood and time.",
-  "start_url": ".",
-  "display": "standalone",
-  "background_color": "#0e1116",
-  "theme_color": "#0e1116",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+    "background_color": "#0e1116",
+    "description": "Stop scrolling, start watching. Movie picks ranked by your taste, mood and time.",
+    "display": "standalone",
+    "icons": [
+        {
+            "purpose": "any",
+            "sizes": "192x192",
+            "src": "icon-192.png",
+            "type": "image/png"
+        },
+        {
+            "purpose": "any",
+            "sizes": "512x512",
+            "src": "icon-512.png",
+            "type": "image/png"
+        },
+        {
+            "purpose": "maskable",
+            "sizes": "512x512",
+            "src": "icon-maskable-512.png",
+            "type": "image/png"
+        },
+        {
+            "purpose": "any",
+            "sizes": "any",
+            "src": "icon.svg",
+            "type": "image/svg+xml"
+        }
+    ],
+    "name": "ReelPick",
+    "scope": ".",
+    "short_name": "ReelPick",
+    "start_url": ".",
+    "theme_color": "#0e1116"
 }
