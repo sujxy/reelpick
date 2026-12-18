@@ -437,6 +437,7 @@ function deckAct(action, stars = 0) {
   if (action === "seen-skip") { ratingMovie = null; renderDeck(); return; }
 
   deckBusy = true;
+  if (navigator.vibrate) navigator.vibrate(action === "love" ? [18, 40, 18] : 14);
   deckHistory.push({ movie: m, prev: snapshotPrev(m.id), session: true, action });
   let direction = 0, label = "";
   if (action === "pass") {
@@ -491,7 +492,7 @@ function deckAct(action, stars = 0) {
     card.style.transform =
       `translate(${x}px, ${y}px) rotate(${x / 18}deg)`;
     card.style.opacity = "0";
-    setTimeout(fly, 300);
+    setTimeout(fly, 230);
   } else fly();
 }
 
@@ -531,15 +532,20 @@ function attachDrag(card) {
       Math.min(1, Math.max(0, -dx / 90));
     card.querySelector(".stamp-save").style.opacity =
       Math.min(1, Math.max(0, dx / 90));
+    if (!card.dataset.ticked && Math.abs(dx) > 72) {
+      card.dataset.ticked = "1";
+      if (navigator.vibrate) navigator.vibrate(8);
+    }
+    if (Math.abs(dx) < 40) delete card.dataset.ticked;
     card.querySelector(".stamp-seen").style.opacity =
       Math.min(1, Math.max(0, -dy / 90)) * (Math.abs(dx) < 60 ? 1 : 0);
   });
   const release = () => {
     if (!dragging) return;
     dragging = false;
-    if (dx > 95) deckAct("watchlist");
-    else if (dx < -95) deckAct("pass");
-    else if (dy < -95 && Math.abs(dx) < 70) {
+    if (dx > 72) deckAct("watchlist");
+    else if (dx < -72) deckAct("pass");
+    else if (dy < -80 && Math.abs(dx) < 70) {
       card.style.transform = ""; deckAct("seen");
     } else {
       card.classList.add("is-flying");

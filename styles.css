@@ -295,3 +295,68 @@ footer { max-width: 1180px; margin: 0 auto; padding: 1rem 1rem 2.5rem;
   .confidence { justify-content: flex-start; }
   .tab { padding: .38rem .5rem; font-size: .88rem; }
 }
+
+/* ---------- floating deck actions + phone-first snappy UX ---------- */
+.deck-wrap { position: relative; max-width: 520px; margin: 0 auto; }
+.deck-wrap .deck { max-width: none; }
+.deck-actions {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  z-index: 20; margin: 0; width: max-content; max-width: calc(100% - 20px);
+  padding: .55rem .7rem; border-radius: 999px;
+  background: rgba(14,17,22,.72); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 14px 36px rgba(0,0,0,.5);
+}
+.deck-btn { background: rgba(23,29,39,.9); }
+.deck-btn:active { transform: scale(.92); }
+.swipe-body { padding-bottom: 7.2rem; }
+.rate-overlay { z-index: 30; padding-bottom: 7.5rem; }
+body { overscroll-behavior-y: none; }
+
+@media (max-width: 640px) {
+  main { padding: .55rem .6rem 2rem; }
+  .topbar { padding: .45rem .6rem; gap: .45rem;
+    padding-top: max(.45rem, env(safe-area-inset-top)); }
+  .brand { font-size: .98rem; }
+  .icon-btn { width: 2rem; height: 2rem; }
+
+  /* Tonight panel becomes a compact one-row control strip */
+  #tonight-panel { padding: .55rem .65rem; margin-bottom: .55rem; }
+  #tonight-panel h2 { display: none; }
+  #mood-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 0 .45rem;
+    padding-bottom: .15rem; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; }
+  #mood-chips::-webkit-scrollbar { display: none; }
+  #mood-chips .chip { flex: none; padding: .38rem .8rem; }
+  .tonight-row { flex-wrap: nowrap; gap: .6rem; }
+  .tonight-row .field { flex-direction: row; align-items: center;
+    font-size: .8rem; white-space: nowrap; }
+  .tonight-row select { padding: .38rem .5rem; }
+  #pool-status { display: none; }
+
+  /* Deck header: one compact line, no instructional paragraph */
+  .deck-head { margin-bottom: .15rem; align-items: center; }
+  .deck-head h2 { font-size: 1.05rem; margin: 0; }
+  .deck-head .hint { display: none; }
+  .deck-stats { display: flex; align-items: center; gap: .55rem; }
+  .deck-stats .hint { display: none; }
+  .confidence { font-size: .8rem; gap: .4rem; }
+  .confidence-bar { width: 64px; }
+  #deck-undo { padding: .3rem .65rem; }
+  .learning-line { font-size: .86rem; min-height: 1.35em; margin: .1rem 0 .45rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .deck-keys { display: none; }
+
+  /* Card fills the remaining phone screen; actions float on it */
+  .deck { min-height: 0; height: calc(100dvh - 252px); min-height: 470px; }
+  .swipe-card { border-radius: 20px; }
+  .swipe-media { height: 42%; min-height: 190px; }
+  .swipe-title-block h2 { font-size: 1.38rem; }
+  .swipe-body { padding: .75rem .95rem 6.6rem; }
+  .fun-bio { font-size: .97rem; }
+  .swipe-desc { -webkit-line-clamp: 2; }
+  .deck-actions { bottom: max(12px, env(safe-area-inset-bottom));
+    gap: .65rem; padding: .5rem .6rem; }
+  .deck-btn { width: 62px; height: 62px; font-size: 1.4rem; }
+}
