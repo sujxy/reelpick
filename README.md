@@ -14,8 +14,11 @@ your browser's local storage and never leave your device.
 
 ## How it works
 
-1. **Teach it your taste** — tap films you love from a starter shelf of 106
-   recognisable films (blockbusters, classics, world cinema, Indian cinema).
+1. **Swipe to discover** — every film is a dating-style profile card: artwork,
+   a playful generated bio, cast/director chips, IMDb rating *and* a predicted
+   personal rating ("For you ★4.4"). Swipe right to watchlist, left to pass,
+   ♥ if you loved it, ↑ if you've seen it and want to rate it. Each gesture is
+   a labelled training signal, and the deck re-ranks every 5 swipes.
 2. **Set the mood** — cozy, mind-bending, adrenaline, date night, scare me…
    plus a time budget ("under 2 hours").
 3. **Get ranked picks** — Top picks, *Because you loved X*, Hidden gems and
@@ -47,6 +50,12 @@ pure functions, unit-tested, no ML library:
   list diverse instead of twelve near-identical films.
 - **Explainability.** Every card says *why*: "Because you loved Parasite",
   "A hidden gem — highly rated, underseen", "Only 94 minutes".
+- **Active-learning deck.** The swipe queue is not just the ranked list:
+  mostly exploitation (best predicted personal rating), deliberately mixed
+  with exploration cards (films whose verdict teaches the model the most),
+  hidden gems and wild cards — each labelled with its slot. Signal strengths
+  are deliberate: pass −0.85, watchlist +0.55, loved +1.0, star rating
+  −1.1…+1.1. A taste-confidence meter shows how well the model knows you.
 
 Cold start (no taste profile yet) leans on quality + mood + novelty, so the
 first screen is already useful.

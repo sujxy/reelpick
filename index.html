@@ -12,11 +12,12 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#" data-nav="foryou" aria-label="ReelPick home">
+  <a class="brand" href="#" data-nav="swipe" aria-label="ReelPick home">
     <span class="brand-mark" aria-hidden="true">▶</span> Reel<span>Pick</span>
   </a>
   <nav class="tabs" role="tablist" aria-label="Main">
-    <button role="tab" data-nav="foryou" class="tab is-active">For you</button>
+    <button role="tab" data-nav="swipe" class="tab is-active">Swipe</button>
+    <button role="tab" data-nav="foryou" class="tab">For you</button>
     <button role="tab" data-nav="explore" class="tab">Explore</button>
     <button role="tab" data-nav="watchlist" class="tab">Watchlist
       <span class="badge" id="watchlist-count" hidden>0</span></button>
@@ -25,23 +26,8 @@
 </header>
 
 <main>
-  <!-- ============ FOR YOU ============ -->
-  <section id="view-foryou" class="view">
-    <div class="hero" id="hero">
-      <div class="hero-backdrop" id="hero-backdrop"></div>
-      <div class="hero-body">
-        <p class="eyebrow">Tonight's pick</p>
-        <h1 id="hero-title">What are we watching tonight?</h1>
-        <p class="hero-meta" id="hero-meta"></p>
-        <p class="hero-reason" id="hero-reason"></p>
-        <div class="hero-actions">
-          <button class="btn btn-primary" id="hero-watchlist">+ Watchlist</button>
-          <button class="btn" id="hero-details">Details</button>
-          <button class="btn btn-ghost" id="hero-shuffle">↻ Another one</button>
-        </div>
-      </div>
-    </div>
-
+  <!-- ============ SWIPE ============ -->
+  <section id="view-swipe" class="view">
     <div class="panel" id="tonight-panel">
       <h2>Set the mood</h2>
       <div class="chips" id="mood-chips" role="group" aria-label="Mood"></div>
@@ -56,6 +42,49 @@
           </select>
         </label>
         <p class="hint" id="pool-status">Loading films…</p>
+      </div>
+    </div>
+
+    <div class="deck-head">
+      <div>
+        <h2>Swipe to discover</h2>
+        <p class="hint">Right = watchlist · Left = pass · ♥ = loved it · ↑ = seen it, rate it.
+          Every swipe teaches ReelPick your taste.</p>
+      </div>
+      <div class="deck-stats">
+        <div class="confidence">
+          <span id="confidence-label">Taste confidence 0%</span>
+          <span class="confidence-bar"><span id="confidence-fill"></span></span>
+        </div>
+        <p class="hint" id="deck-session"></p>
+        <button class="btn btn-ghost btn-small" id="deck-undo" disabled>↩ Undo</button>
+      </div>
+    </div>
+    <p class="learning-line" id="learning-line" aria-live="polite"></p>
+    <div class="deck" id="deck"></div>
+    <div class="deck-actions" id="deck-actions">
+      <button class="deck-btn deck-pass" data-deck="pass" aria-label="Pass (left arrow)">✕<span>Pass</span></button>
+      <button class="deck-btn deck-seen" data-deck="seen" aria-label="Seen it (up arrow)">★<span>Seen it</span></button>
+      <button class="deck-btn deck-love" data-deck="love" aria-label="Loved it">♥<span>Loved it</span></button>
+      <button class="deck-btn deck-save" data-deck="watchlist" aria-label="Add to watchlist (right arrow)">🔖<span>Watchlist</span></button>
+    </div>
+    <p class="hint deck-keys">Keyboard: ← pass · → watchlist · ↑ seen it · L loved it · U undo</p>
+  </section>
+
+  <!-- ============ FOR YOU ============ -->
+  <section id="view-foryou" class="view" hidden>
+    <div class="hero" id="hero">
+      <div class="hero-backdrop" id="hero-backdrop"></div>
+      <div class="hero-body">
+        <p class="eyebrow">Tonight's pick</p>
+        <h1 id="hero-title">What are we watching tonight?</h1>
+        <p class="hero-meta" id="hero-meta"></p>
+        <p class="hero-reason" id="hero-reason"></p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="hero-watchlist">+ Watchlist</button>
+          <button class="btn" id="hero-details">Details</button>
+          <button class="btn btn-ghost" id="hero-shuffle">↻ Another one</button>
+        </div>
       </div>
     </div>
 
@@ -151,7 +180,7 @@
     <div class="empty" id="watchlist-empty" hidden>
       <p>Nothing here yet.</p>
       <p class="hint">Tap <strong>+ Watchlist</strong> on any film and it'll wait for you here.</p>
-      <button class="btn btn-primary" data-nav="foryou">Find something to watch</button>
+      <button class="btn btn-primary" data-nav="swipe">Start swiping</button>
     </div>
     <section class="rail-block" id="watched-block" hidden>
       <div class="rail-head"><h2>Watched</h2>
@@ -180,6 +209,7 @@
       <h2 id="modal-title"></h2>
       <p class="modal-meta" id="modal-meta"></p>
       <p class="modal-reason" id="modal-reason"></p>
+      <p class="modal-bio" id="modal-bio"></p>
       <p id="modal-desc"></p>
       <p class="modal-credits" id="modal-credits"></p>
       <div class="modal-actions" id="modal-actions"></div>

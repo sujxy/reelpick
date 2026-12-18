@@ -211,8 +211,173 @@
       .map((x) => x.movie);
   }
 
+  // Predicted personal rating (1–5 stars), calibrated from the match score.
+  // Distinct from the crowd rating: this is "how much will *you* like it".
+  function predictedRating(scoredItem) {
+    const match = scoredItem?.match ?? 55;
+    const stars = 2.8 + ((match - 55) / 44) * 2.0;
+    return Math.round(Math.max(1, Math.min(5, stars)) * 10) / 10;
+  }
+
+  // A playful dating-profile bio, generated deterministically from the
+  // film's real metadata. Same film, same bio, every time.
+  const BIO_HOOKS = {
+    "Sci-Fi": ["I'll bend time, question reality, and still text you back.",
+               "Looking for someone who asks 'but what if?' at 2am.",
+               "Emotionally available, temporally confusing."],
+    Drama: ["I feel things deeply and I'm not afraid to show it.",
+            "Here for a long, meaningful conversation — and maybe tears.",
+            "Low drama in real life. All of it on screen."],
+    Comedy: ["Will make you laugh in public. Sorry in advance.",
+             "My love language is bits. Endless bits.",
+             "Serious about not being serious."],
+    Romance: ["Hopeless romantic, hopeful ending.",
+              "I believe in meet-cutes and second chances.",
+              "Swipe right if you still believe in love stories."],
+    Thriller: ["I keep secrets. You'll spend two hours guessing them.",
+               "Trust issues? Same. Let's work through them together.",
+               "Every date with me ends in a twist."],
+    Horror: ["I only come out at night. Bring a blanket to hide behind.",
+             "Looking for someone brave. Or someone to scare.",
+             "Red flags? Those are just my genre."],
+    Action: ["Adrenaline is my cardio. Hope you can keep up.",
+             "I solve problems with car chases. It's a whole thing.",
+             "Zero small talk. Maximum explosions."],
+    Crime: ["I know a guy. I always know a guy.",
+            "Morally grey, cinematically gorgeous.",
+            "Let's do something we'll both regret beautifully."],
+    Animation: ["Drawn to you. Literally.",
+                "Proof that growing up is optional.",
+                "Colourful outside, surprisingly deep inside."],
+    Adventure: ["Pack a bag. We're leaving in the first ten minutes.",
+                "Maps are for other people. We have a quest.",
+                "Home is nice, but have you tried a journey?"],
+    Fantasy: ["I live in a world with dragons and I make it work.",
+              "Magic is real here. So are the consequences.",
+              "Looking for a fellowship, not just a date."],
+    Mystery: ["Everyone's a suspect. Including me.",
+              "I drop clues, not hints. Keep up.",
+              "The truth is in here somewhere."],
+    Biography: ["A true story, told like it matters. Because it did.",
+                "Real life, but make it cinema.",
+                "I come with receipts — this actually happened."],
+    Family: ["Wholesome, warm, and safe to bring home.",
+             "All ages welcome. Feelings guaranteed.",
+             "The group-chat-approved choice."],
+    History: ["Old soul. Literally centuries old.",
+              "I dress in period clothing and mean it.",
+              "History, but with better lighting."],
+    War: ["Heavy heart, heavier themes. Not a casual date.",
+          "I don't do small stakes.",
+          "Brave faces, impossible choices."],
+    Western: ["I ride in at sunset and say very little.",
+              "Dust, honour, and one last showdown.",
+              "A man of few words and excellent hats."],
+    Documentary: ["Real people, real stakes, no script to hide behind.",
+                  "I will change how you see something. Fair warning.",
+                  "Truth is stranger than my dating profile."],
+  };
+  function hashCode(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+  function funBio(movie) {
+    // Pick the most distinctive genre for the hook, not just the first
+    // listed — Andhadhun is filed under Comedy but it's a thriller at heart.
+    const priority = ["Horror", "Thriller", "Mystery", "Crime", "Sci-Fi",
+      "Animation", "Romance", "Comedy", "Action", "Fantasy", "Adventure",
+      "Biography", "History", "War", "Western", "Documentary", "Family",
+      "Drama"];
+    const primary = priority.find((g) => (movie.genres || []).includes(g)) ||
+      (movie.genres || [])[0] || "Drama";
+    const hooks = BIO_HOOKS[primary] || BIO_HOOKS.Drama;
+    const hook = hooks[hashCode(movie.title || "") % hooks.length];
+    const bits = [];
+    if (movie.director?.length) bits.push(`Directed by ${movie.director[0]}`);
+    if (movie.cast?.length) bits.push(`starring ${movie.cast.slice(0, 2).join(" & ")}`);
+    if (movie.runtime) {
+      bits.push(movie.runtime <= 100 ? `a breezy ${movie.runtime} minutes`
+        : movie.runtime >= 160 ? `a committed ${movie.runtime} minutes`
+        : `${movie.runtime} minutes, no filler`);
+    }
+    if (movie.awards && /oscar|academy award/i.test(movie.awards)) {
+      bits.push("and yes, I have Oscars");
+    } else if ((movie.rating || 0) >= 8.5) {
+      bits.push("critics adore me, ask anyone");
+    }
+    const cred = bits.length ? bits.join(", ") + "." : "";
+    const firstSentence = (movie.description || "").split(/(?<=[.!?])\s/)[0] || "";
+    return [hook, cred, firstSentence].filter(Boolean).join(" ");
+  }
+
+  // Build a swipe deck as an active-learning queue, not just a ranked list:
+  // mostly exploitation (best predicted rating), deliberately mixed with
+  // exploration (films whose verdict teaches the model the most), hidden
+  // gems and wild cards. Each card is labelled with its slot, honestly.
+  function buildDeck(scored, count = 24) {
+    if (!scored.length) return [];
+    const byScore = scored.slice().sort((a, b) => b.score - a.score);
+    const exploreValue = (s) =>
+      s.parts.quality * 0.5 + (1 - Math.abs(s.parts.sim)) * 0.3 +
+      s.parts.novelty * 0.2;
+    const lanes = {
+      "Top match": byScore,
+      "Exploring your taste": scored.slice()
+        .sort((a, b) => exploreValue(b) - exploreValue(a)),
+      "Hidden gem": scored.slice()
+        .sort((a, b) => b.parts.novelty - a.parts.novelty),
+      "Wild card": scored.filter((s) => s.parts.quality > 0.5)
+        .sort((a, b) => a.parts.sim - b.parts.sim),
+    };
+    const pattern = ["Top match", "Top match", "Exploring your taste",
+      "Top match", "Hidden gem", "Top match", "Exploring your taste",
+      "Wild card"];
+    const used = new Set();
+    const deck = [];
+    let guard = 0;
+    while (deck.length < Math.min(count, scored.length) && guard++ < count * 8) {
+      const slot = pattern[deck.length % pattern.length];
+      const lane = lanes[slot].length ? lanes[slot] : byScore;
+      // Prefer a card that doesn't repeat the previous director/genre.
+      const prev = deck[deck.length - 1]?.movie;
+      let pick = lane.find((s) => !used.has(s.movie.id) &&
+        (!prev || ((s.movie.director || [])[0] !== (prev.director || [])[0] &&
+                   (s.movie.genres || [])[0] !== (prev.genres || [])[0])));
+      if (!pick) pick = lane.find((s) => !used.has(s.movie.id));
+      if (!pick) pick = byScore.find((s) => !used.has(s.movie.id));
+      if (!pick) break;
+      used.add(pick.movie.id);
+      deck.push({ ...pick, slot,
+        predicted: predictedRating(pick) });
+    }
+    return deck;
+  }
+
+  // How well the model thinks it knows you, 0–100. Grows with the number
+  // and strength of signals and the genre coverage behind them.
+  function tasteConfidence(entries) {
+    if (!entries.length) return 0;
+    const strength = entries.reduce((a, e) => a + Math.abs(e.weight), 0);
+    const genres = new Set();
+    entries.forEach((e) => (e.movie.genres || []).forEach((g) => genres.add(g)));
+    const signalPart = 1 - Math.exp(-strength / 6);
+    const coveragePart = Math.min(1, genres.size / 8);
+    return Math.round(100 * (0.75 * signalPart + 0.25 * coveragePart));
+  }
+
+  // What a swipe just taught the model, as +/- chips.
+  function learningChips(movie, direction) {
+    const sign = direction > 0 ? "+" : "−";
+    const chips = (movie.genres || []).slice(0, 2).map((g) => `${sign} ${g}`);
+    if (movie.director?.[0]) chips.push(`${sign} ${movie.director[0]}`);
+    return chips;
+  }
+
   const api = { MOODS, vectorize, cosine, buildProfile, quality, moodFit,
-                runtimeFit, score, mmr, reasons, similar, tokens };
+                runtimeFit, score, mmr, reasons, similar, tokens,
+                predictedRating, funBio, buildDeck, tasteConfidence,
+                learningChips };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.Recommender = api;
 })(typeof window !== "undefined" ? window : globalThis);

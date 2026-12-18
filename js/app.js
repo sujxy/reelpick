@@ -111,6 +111,7 @@ async function refreshPool() {
     ? `${[...pool.values()].filter(isRecommendable).length} films in the pool · live catalogue updated`
     : "Offline mode — recommending from the built-in starter catalogue";
   cachePool();
+  if (sessionSwipes === 0) buildDeckQueue();
   renderAll();
 }
 
@@ -301,6 +302,253 @@ function renderForYou() {
   renderCards($("#wild-rail"), R.mmr(wild.slice(0, 50), 12, 0.55), ctx);
 }
 
+/* ---------------- Swipe deck ---------------- */
+// The deck is the primary discovery surface. Each gesture is a labelled
+// training signal with a deliberate strength:
+//   pass (left)      -0.85  "not for me"
+//   watchlist (right) +0.55 "interested"
+//   loved it (♥)      +1.00 "seen it, loved it"
+//   seen + stars      -1.10..+1.10, the most honest signal of all
+// The queue itself is built by Recommender.buildDeck (active learning:
+// exploit / explore / gem / wild-card lanes) and re-ranked every 5 swipes.
+let deckQueue = [];
+let deckHistory = [];       // for undo: { movie, prev: {map: value|null} }
+let sessionSwipes = 0;
+let sessionSaved = 0;
+let deckBusy = false;
+let ratingMovie = null;     // card currently showing the star overlay
+
+function buildDeckQueue() {
+  const ctx = tasteContext();
+  const scored = scoredPool(ctx)
+    .filter((s) => !deckHistory.some((h) => h.movie.id === s.movie.id &&
+      sessionSwipes > 0 && h.session === true));
+  deckQueue = R.buildDeck(scored, 24);
+}
+function currentCard() { return deckQueue[0] || null; }
+
+function starsText(rating) {
+  if (!rating) return "";
+  const full = Math.round(rating / 2);
+  return "★".repeat(full) + "☆".repeat(5 - full);
+}
+function swipeCardHTML(item, isTop) {
+  const m = item.movie;
+  const ctx = tasteContext();
+  const why = R.reasons(m, ctx).join("  ·  ");
+  const credits = [
+    ...(m.director || []).slice(0, 1).map((d) =>
+      `<span class="credit-chip">🎬 <strong>${esc(d)}</strong></span>`),
+    ...(m.cast || []).slice(0, 3).map((c) =>
+      `<span class="credit-chip">${esc(c)}</span>`),
+    ...(m.genres || []).map((g) =>
+      `<span class="credit-chip">${esc(g)}</span>`),
+    m.country ? `<span class="credit-chip">${esc(m.country.split(",")[0])}</span>` : "",
+    m.awards ? `<span class="credit-chip">🏆 ${esc(m.awards.split(".")[0])}</span>` : "",
+  ].join("");
+  return `<article class="swipe-card ${isTop ? "is-top" : "is-behind"}"
+      data-deck-card="${m.id}" ${isTop ? "" : "aria-hidden='true'"}>
+    <div class="swipe-media">
+      <img src="${esc(m.background || m.poster)}" alt="${esc(m.title)} artwork"
+           onerror="this.style.display='none'">
+      <span class="slot-chip">${esc(item.slot)}</span>
+      <span class="match-chip">${item.match}% match</span>
+      <span class="stamp stamp-pass">Pass</span>
+      <span class="stamp stamp-save">Watchlist</span>
+      <span class="stamp stamp-seen">Seen it</span>
+      <div class="swipe-title-block">
+        <h2>${esc(m.title)}</h2>
+        <p class="swipe-meta">${esc(metaLine(m))}</p>
+      </div>
+    </div>
+    <div class="swipe-body">
+      <div class="rating-row">
+        ${m.rating ? `<span class="rating-pill"><span class="stars-text">${starsText(m.rating)}</span>
+          IMDb ${m.rating.toFixed(1)}</span>` : ""}
+        <span class="rating-pill predicted">For you ★ ${item.predicted.toFixed(1)} predicted</span>
+      </div>
+      <p class="fun-bio">${esc(R.funBio(m))}</p>
+      <p class="swipe-desc">${esc(m.description)}</p>
+      <div class="credit-chips">${credits}</div>
+      ${why ? `<p class="swipe-why">Why you're seeing this: ${esc(why)}</p>` : ""}
+      <button class="btn btn-ghost btn-small" data-action="details" data-id="${m.id}">
+        Full details & trailer</button>
+    </div>
+    ${isTop && ratingMovie?.id === m.id ? `
+    <div class="rate-overlay">
+      <h3>How was ${esc(m.title)}?</h3>
+      <p class="hint">Your stars are the strongest signal ReelPick gets.</p>
+      <span class="stars">${[1,2,3,4,5].map((n) =>
+        `<button data-deck-star="${n}" aria-label="Rate ${n} stars">★</button>`).join("")}</span>
+      <div><button class="btn btn-ghost btn-small" data-deck="seen-skip">Skip rating</button></div>
+    </div>` : ""}
+  </article>`;
+}
+
+function renderDeck() {
+  const deck = $("#deck");
+  if (!deckQueue.length) buildDeckQueue();
+  const [top, next] = deckQueue;
+  if (!top) {
+    deck.innerHTML = `<div class="swipe-card"><div class="deck-empty">
+      <h3>Deck cleared 🎉</h3>
+      <p>You've swiped through everything in the pool that fits tonight's mood.</p>
+      <p class="hint">Loosen the mood or runtime above, or check your watchlist —
+        that's where the good stuff landed.</p>
+      <button class="btn btn-primary" data-nav="watchlist">Open watchlist</button>
+    </div></div>`;
+  } else {
+    deck.innerHTML = (next ? swipeCardHTML(next, false) : "") +
+      swipeCardHTML(top, true);
+    attachDrag(deck.querySelector(".swipe-card.is-top"));
+  }
+  const confidence = R.tasteConfidence(profileEntries());
+  $("#confidence-label").textContent = `Taste confidence ${confidence}%`;
+  $("#confidence-fill").style.width = `${confidence}%`;
+  $("#deck-session").textContent = sessionSwipes
+    ? `${sessionSwipes} swiped this session · ${sessionSaved} saved`
+    : "Your first swipes teach the model fastest";
+  $("#deck-undo").disabled = deckHistory.length === 0;
+}
+
+function snapshotPrev(id) {
+  const prev = {};
+  ["liked", "watchlist", "passed", "watched", "ratings"].forEach((map) => {
+    prev[map] = inMap(map, id) ? state[map][id] : null;
+  });
+  return prev;
+}
+function restorePrev(id, prev) {
+  Object.entries(prev).forEach(([map, value]) => {
+    if (value === null) delete state[map][id];
+    else state[map][id] = value;
+  });
+}
+
+function deckAct(action, stars = 0) {
+  const item = currentCard();
+  if (!item || deckBusy) return;
+  const m = item.movie;
+  if (action === "seen") { ratingMovie = m; renderDeck(); return; }
+  if (action === "seen-skip") { ratingMovie = null; renderDeck(); return; }
+
+  deckBusy = true;
+  deckHistory.push({ movie: m, prev: snapshotPrev(m.id), session: true });
+  let direction = 0, label = "";
+  if (action === "pass") {
+    state.passed[m.id] = snapshot(m); delete state.liked[m.id];
+    direction = -1; label = `Passed on “${m.title}”`;
+  } else if (action === "watchlist") {
+    state.watchlist[m.id] = snapshot(m); delete state.passed[m.id];
+    direction = 1; sessionSaved++;
+    label = `🔖 “${m.title}” → watchlist`;
+  } else if (action === "love") {
+    state.liked[m.id] = snapshot(m); delete state.passed[m.id];
+    direction = 1; label = `♥ Loved “${m.title}”`;
+  } else if (action === "rated") {
+    state.watched[m.id] = snapshot(m);
+    state.ratings[m.id] = stars;
+    delete state.watchlist[m.id];
+    if (stars >= 4) state.liked[m.id] = snapshot(m);
+    if (stars <= 2) state.passed[m.id] = snapshot(m);
+    direction = stars >= 3 ? 1 : -1;
+    label = `Rated “${m.title}” ${stars}★`;
+  }
+  ratingMovie = null;
+  sessionSwipes++;
+  saveState();
+  const chips = R.learningChips(m, direction);
+  $("#learning-line").textContent =
+    `${label} · Learning: ${chips.join("  ")}`;
+
+  // Fly the card out, then advance. Re-rank the queue every 5 swipes so
+  // the deck visibly adapts to what it just learned.
+  const card = $("#deck .swipe-card.is-top");
+  const fly = () => {
+    deckQueue.shift();
+    if (sessionSwipes % 5 === 0 || deckQueue.length < 6) {
+      const keep = deckQueue.slice(0, 1);
+      buildDeckQueue();
+      deckQueue = [...keep, ...deckQueue.filter(
+        (d) => d.movie.id !== keep[0]?.movie.id)];
+      if (sessionSwipes % 5 === 0 && sessionSwipes > 0) {
+        toast("Deck re-ranked around your latest swipes");
+      }
+    }
+    deckBusy = false;
+    renderDeck();
+    renderForYou();
+    if (!$("#view-watchlist").hidden) renderWatchlist();
+  };
+  if (card && action !== "rated") {
+    card.classList.add("is-flying");
+    const x = action === "pass" ? -560 : action === "watchlist" ? 560 : 0;
+    const y = action === "love" ? -420 : 40;
+    card.style.transform =
+      `translate(${x}px, ${y}px) rotate(${x / 18}deg)`;
+    card.style.opacity = "0";
+    setTimeout(fly, 300);
+  } else fly();
+}
+
+function deckUndo() {
+  const last = deckHistory.pop();
+  if (!last || deckBusy) return;
+  restorePrev(last.movie.id, last.prev);
+  if (state.watchlist[last.movie.id] === undefined &&
+      last.prev.watchlist === null) sessionSaved = Math.max(0, sessionSaved - 1);
+  sessionSwipes = Math.max(0, sessionSwipes - 1);
+  saveState();
+  buildDeckQueue();
+  deckQueue = deckQueue.filter((d) => d.movie.id !== last.movie.id);
+  const ctx = tasteContext();
+  const scored = { movie: last.movie, ...R.score(last.movie, ctx),
+    slot: "Back again", predicted: 0 };
+  scored.predicted = R.predictedRating(scored);
+  deckQueue.unshift(scored);
+  $("#learning-line").textContent = `↩ Brought back “${last.movie.title}”`;
+  renderDeck();
+  renderForYou();
+}
+
+function attachDrag(card) {
+  if (!card) return;
+  let startX = 0, startY = 0, dx = 0, dy = 0, dragging = false;
+  card.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || ratingMovie) return;
+    dragging = true; startX = e.clientX; startY = e.clientY; dx = dy = 0;
+    card.setPointerCapture(e.pointerId);
+  });
+  card.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    dx = e.clientX - startX; dy = e.clientY - startY;
+    card.style.transform =
+      `translate(${dx}px, ${dy * 0.55}px) rotate(${dx / 22}deg)`;
+    card.querySelector(".stamp-pass").style.opacity =
+      Math.min(1, Math.max(0, -dx / 90));
+    card.querySelector(".stamp-save").style.opacity =
+      Math.min(1, Math.max(0, dx / 90));
+    card.querySelector(".stamp-seen").style.opacity =
+      Math.min(1, Math.max(0, -dy / 90)) * (Math.abs(dx) < 60 ? 1 : 0);
+  });
+  const release = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (dx > 95) deckAct("watchlist");
+    else if (dx < -95) deckAct("pass");
+    else if (dy < -95 && Math.abs(dx) < 70) {
+      card.style.transform = ""; deckAct("seen");
+    } else {
+      card.classList.add("is-flying");
+      card.style.transform = "";
+      setTimeout(() => card.classList.remove("is-flying"), 320);
+      card.querySelectorAll(".stamp").forEach((s) => { s.style.opacity = 0; });
+    }
+  };
+  card.addEventListener("pointerup", release);
+  card.addEventListener("pointercancel", release);
+}
+
 /* ---------------- Explore ---------------- */
 let exploreSkip = 100;
 let searchResults = null;
@@ -435,6 +683,7 @@ function openDetails(id) {
     (m.rating ? `  ·  ★ ${m.rating.toFixed(1)}` : "") +
     (m.country ? `  ·  ${m.country}` : "");
   $("#modal-reason").textContent = R.reasons(m, ctx).join("  ·  ");
+  $("#modal-bio").textContent = R.funBio(m);
   $("#modal-desc").textContent = m.description || "";
   $("#modal-credits").innerHTML =
     (m.director?.length ? `<strong>Directed by</strong> ${esc(m.director.join(", "))}<br>` : "") +
@@ -536,15 +785,17 @@ document.addEventListener("click", (e) => {
 
 /* ---------------- navigation ---------------- */
 function switchView(name) {
-  ["foryou", "explore", "watchlist"].forEach((v) => {
+  ["swipe", "foryou", "explore", "watchlist"].forEach((v) => {
     $(`#view-${v}`).hidden = v !== name;
   });
   $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.nav === name));
   window.scrollTo({ top: 0, behavior: "smooth" });
+  if (name === "swipe") renderDeck();
   if (name === "explore") renderExplore();
   if (name === "watchlist") renderWatchlist();
 }
 function renderAll() {
+  renderDeck();
   renderForYou();
   if (!$("#view-explore").hidden) renderExplore();
   if (!$("#view-watchlist").hidden) renderWatchlist();
@@ -623,6 +874,8 @@ function init() {
     $$("#mood-chips .chip").forEach((c) =>
       c.classList.toggle("is-active", c.dataset.mood === state.mood));
     heroMovie = null;
+    buildDeckQueue();
+    renderDeck();
     renderForYou();
     refreshPool();
   });
@@ -630,7 +883,7 @@ function init() {
   runtimeSel.value = String(state.maxRuntime || 0);
   runtimeSel.addEventListener("change", () => {
     state.maxRuntime = parseInt(runtimeSel.value, 10) || 0;
-    saveState(); heroMovie = null; renderForYou();
+    saveState(); heroMovie = null; buildDeckQueue(); renderDeck(); renderForYou();
   });
 
   // Genre filter options
@@ -740,6 +993,28 @@ function init() {
     state = blankState();
     saveState(); closeModal(); heroMovie = null; renderAll();
     toast("Fresh start — teach ReelPick your taste again");
+  });
+
+  $("#deck-actions").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-deck]");
+    if (btn) deckAct(btn.dataset.deck);
+  });
+  $("#deck").addEventListener("click", (e) => {
+    const star = e.target.closest("[data-deck-star]");
+    if (star) { deckAct("rated", parseInt(star.dataset.deckStar, 10)); return; }
+    const btn = e.target.closest("[data-deck]");
+    if (btn) deckAct(btn.dataset.deck);
+  });
+  $("#deck-undo").addEventListener("click", deckUndo);
+  document.addEventListener("keydown", (e) => {
+    if ($("#view-swipe").hidden || !$("#modal-backdrop").hidden) return;
+    if (e.target.matches("input, select, textarea")) return;
+    const key = e.key.toLowerCase();
+    if (e.key === "ArrowLeft") deckAct("pass");
+    else if (e.key === "ArrowRight") deckAct("watchlist");
+    else if (e.key === "ArrowUp") { e.preventDefault(); deckAct("seen"); }
+    else if (key === "l") deckAct("love");
+    else if (key === "u") deckUndo();
   });
 
   // Restore saved films into the pool so they render/score offline.

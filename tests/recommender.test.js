@@ -88,3 +88,52 @@ test("match percentage stays in a friendly range", () => {
     assert.ok(match >= 55 && match <= 99, `match ${match} out of range`);
   }
 });
+
+test("predicted rating is calibrated and ordered by match", () => {
+  assert.ok(R.predictedRating({ match: 92 }) > R.predictedRating({ match: 70 }));
+  assert.ok(R.predictedRating({ match: 99 }) <= 5);
+  assert.ok(R.predictedRating({ match: 55 }) >= 2.5);
+});
+
+test("fun bio is deterministic and uses real metadata", () => {
+  const bio = R.funBio(inception);
+  assert.equal(bio, R.funBio(inception));
+  assert.match(bio, /Christopher Nolan/);
+  assert.ok(bio.length > 40);
+});
+
+test("deck mixes exploit and explore lanes without repeats", () => {
+  const ctx = { profile: R.buildProfile([{ movie: inception, weight: 1 }]),
+    hasProfile: true, mood: "any", maxRuntime: 0, liked: [inception] };
+  const pool = [interstellar, romcom,
+    film({ id: "tt0000010", title: "Horror One", genres: ["Horror"], rating: 7.9, popularity: 5 }),
+    film({ id: "tt0000011", title: "Comedy One", genres: ["Comedy"], rating: 7.7, popularity: 8 }),
+    film({ id: "tt0000012", title: "Crime One", genres: ["Crime"], rating: 8.4, popularity: 200 }),
+    film({ id: "tt0000013", title: "Drama One", genres: ["Drama"], rating: 8.1, popularity: 20 }),
+    film({ id: "tt0000014", title: "SciFi Two", genres: ["Sci-Fi"], director: ["Christopher Nolan"], rating: 8.6, popularity: 300 }),
+    film({ id: "tt0000015", title: "Romance One", genres: ["Romance"], rating: 7.5, popularity: 3 }),
+  ];
+  const scored = pool.map((movie) => ({ movie, ...R.score(movie, ctx) }));
+  const deck = R.buildDeck(scored, 8);
+  assert.equal(deck.length, 8);
+  assert.equal(new Set(deck.map((d) => d.movie.id)).size, 8);
+  assert.ok(deck.some((d) => d.slot === "Top match"));
+  assert.ok(deck.some((d) => d.slot === "Exploring your taste"));
+  assert.ok(deck.every((d) => d.predicted >= 1 && d.predicted <= 5));
+});
+
+test("taste confidence grows with signals", () => {
+  assert.equal(R.tasteConfidence([]), 0);
+  const one = R.tasteConfidence([{ movie: inception, weight: 1 }]);
+  const many = R.tasteConfidence([
+    { movie: inception, weight: 1 }, { movie: romcom, weight: 1 },
+    { movie: interstellar, weight: -0.85 },
+    { movie: film({ genres: ["Horror", "Comedy"] }), weight: 0.55 },
+  ]);
+  assert.ok(many > one && many <= 100);
+});
+
+test("learning chips sign the features a swipe taught", () => {
+  assert.deepEqual(R.learningChips(inception, 1).slice(0, 1), ["+ Sci-Fi"]);
+  assert.match(R.learningChips(inception, -1).join(" "), /− Christopher Nolan/);
+});

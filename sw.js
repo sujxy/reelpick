@@ -1,6 +1,6 @@
 // ReelPick service worker: cache the app shell so it opens offline.
 // Film data itself is cached by the app in localStorage.
-const CACHE = "reelpick-v1";
+const CACHE = "reelpick-v2";
 const SHELL = ["./", "index.html", "styles.css", "js/app.js",
   "js/recommender.js", "data/seed.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", (e) => {
