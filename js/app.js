@@ -111,7 +111,11 @@ async function refreshPool() {
     ? `${[...pool.values()].filter(isRecommendable).length} films in the pool · live catalogue updated`
     : "Offline mode — recommending from the built-in starter catalogue";
   cachePool();
-  if (sessionSwipes === 0) buildDeckQueue();
+  if (sessionSwipes === 0 && deckQueue.length) {
+    const keep = deckQueue[0];
+    buildDeckQueue();
+    deckQueue = [keep, ...deckQueue.filter((d) => d.movie.id !== keep.movie.id)];
+  }
   renderAll();
 }
 
@@ -433,7 +437,7 @@ function deckAct(action, stars = 0) {
   if (action === "seen-skip") { ratingMovie = null; renderDeck(); return; }
 
   deckBusy = true;
-  deckHistory.push({ movie: m, prev: snapshotPrev(m.id), session: true });
+  deckHistory.push({ movie: m, prev: snapshotPrev(m.id), session: true, action });
   let direction = 0, label = "";
   if (action === "pass") {
     state.passed[m.id] = snapshot(m); delete state.liked[m.id];
@@ -495,8 +499,7 @@ function deckUndo() {
   const last = deckHistory.pop();
   if (!last || deckBusy) return;
   restorePrev(last.movie.id, last.prev);
-  if (state.watchlist[last.movie.id] === undefined &&
-      last.prev.watchlist === null) sessionSaved = Math.max(0, sessionSaved - 1);
+  if (last.action === "watchlist") sessionSaved = Math.max(0, sessionSaved - 1);
   sessionSwipes = Math.max(0, sessionSwipes - 1);
   saveState();
   buildDeckQueue();

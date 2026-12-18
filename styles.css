@@ -210,7 +210,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 1rem 1rem 2.5rem;
 .learning-line { min-height: 1.5em; text-align: center; color: var(--accent);
   font-weight: 650; margin: .2rem 0 .6rem; }
 .deck { position: relative; max-width: 520px; margin: 0 auto;
-  min-height: 640px; }
+  min-height: 596px; }
 .swipe-card { position: absolute; inset: 0; background: var(--panel);
   border: 1px solid var(--line); border-radius: 22px; overflow: hidden;
   box-shadow: var(--shadow); display: flex; flex-direction: column;
@@ -220,7 +220,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 1rem 1rem 2.5rem;
 .swipe-card.is-top { cursor: grab; }
 .swipe-card.is-top:active { cursor: grabbing; }
 .swipe-card.is-flying { transition: transform .32s ease-in, opacity .32s; }
-.swipe-media { position: relative; height: 300px; flex: none;
+ .swipe-media { position: relative; height: 258px; flex: none;
   background: var(--bg-2); }
 .swipe-media img { width: 100%; height: 100%; object-fit: cover;
   object-position: center 22%; display: block; pointer-events: none; }
@@ -282,14 +282,14 @@ footer { max-width: 1180px; margin: 0 auto; padding: 1rem 1rem 2.5rem;
 .deck-empty { text-align: center; padding: 4rem 1.5rem; color: var(--muted); }
 .deck-empty h3 { color: var(--text); font-size: 1.4rem; }
 .rate-overlay { position: absolute; inset: auto 0 0; z-index: 5;
-  background: rgba(14,17,22,.96); border-top: 1px solid var(--line);
+  background: var(--panel); border-top: 1px solid var(--line);
   padding: 1.1rem; text-align: center; }
 .rate-overlay h3 { margin-bottom: .2rem; }
 .rate-overlay .stars button { font-size: 2.3rem; }
 .modal-bio { font-size: 1.05rem; color: var(--text); }
 @media (max-width: 640px) {
-  .deck { min-height: 600px; }
-  .swipe-media { height: 250px; }
+  .deck { min-height: 566px; }
+  .swipe-media { height: 228px; }
   .deck-btn { width: 66px; height: 66px; }
   .deck-stats { text-align: left; }
   .confidence { justify-content: flex-start; }
