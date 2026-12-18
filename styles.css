@@ -303,7 +303,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 1rem 1rem 2.5rem;
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
   z-index: 20; margin: 0; width: max-content; max-width: calc(100% - 20px);
   padding: .55rem .7rem; border-radius: 999px;
-  background: rgba(14,17,22,.72); border: 1px solid rgba(255,255,255,.14);
+  background: rgba(14,17,22,.88); border: 1px solid rgba(255,255,255,.14);
   backdrop-filter: blur(14px) saturate(1.4);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   box-shadow: 0 14px 36px rgba(0,0,0,.5);
@@ -360,3 +360,9 @@ body { overscroll-behavior-y: none; }
     gap: .65rem; padding: .5rem .6rem; }
   .deck-btn { width: 62px; height: 62px; font-size: 1.4rem; }
 }
+
+/* Fade card text out under the floating action pill */
+.swipe-card::after { content: ""; position: absolute; left: 0; right: 0;
+  bottom: 0; height: 128px; z-index: 6; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(23,29,39,.92) 72%); }
+.rate-overlay { z-index: 30; }
