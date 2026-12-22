@@ -190,6 +190,11 @@ function cardHTML({ movie: m, match }, ctx, variant = "discover") {
     <div class="card-body">
       <div class="card-title" data-action="details" data-id="${m.id}">${esc(m.title)}</div>
       <div class="card-meta">${esc(metaLine(m))}</div>
+      ${variant === "watched" && state.ratings[m.id]
+        ? `<span class="user-rating">★ ${(state.ratings[m.id] * 2).toFixed(1)}</span>` : ""}
+      ${variant === "watchlist" || variant === "watched"
+        ? `<button class="row-menu" data-action="details" data-id="${m.id}"
+             aria-label="More about ${esc(m.title)}">···</button>` : ""}
       ${reason ? `<div class="card-reason">${esc(reason)}</div>` : ""}
       <div class="card-actions">${actions}</div>
     </div>
@@ -658,6 +663,7 @@ function renderWatchlist() {
     ? `${items.length} movie${items.length === 1 ? "" : "s"}` : "";
 }
 let wlFilter = "all";
+let seenFilter = "all";
 function renderSeen() {
   const watched = Object.values(state.watched);
   const rated = watched.filter((m) => state.ratings[m.id]);
@@ -670,9 +676,13 @@ function renderSeen() {
     <div class="stat"><strong>★ ${avg ? avg.toFixed(1) : "—"}</strong><span>Avg. rating</span></div>
     <div class="stat"><strong>${watched.length}</strong><span>Watched</span></div>
     <div class="stat"><strong>${clarity}%</strong><span>Taste clarity</span></div>`;
-  const items = watched
-    .map((movie) => ({ movie, match: null }))
-    .sort((a, b) => (state.ratings[b.movie.id] || 0) - (state.ratings[a.movie.id] || 0));
+  let items = watched.map((movie) => ({ movie, match: null }));
+  if (seenFilter === "rated") {
+    items = items.filter((i) => state.ratings[i.movie.id]);
+  }
+  if (seenFilter === "recent") items = items.reverse();
+  else items.sort((a, b) =>
+    (state.ratings[b.movie.id] || 0) - (state.ratings[a.movie.id] || 0));
   renderCards($("#watched-grid"), items, null, "watched");
   $("#seen-empty").hidden = watched.length > 0;
 }
@@ -858,6 +868,8 @@ document.addEventListener("click", (e) => {
 /* ---------------- navigation ---------------- */
 function switchView(name) {
   document.body.classList.toggle("is-decide", name === "swipe");
+  document.body.classList.toggle("is-dark-list",
+    name === "watchlist" || name === "seen");
   if (name === "swipe") window.scrollTo(0, 0);
   ["foryou", "swipe", "explore", "watchlist", "seen", "profile"].forEach((v) => {
     $(`#view-${v}`).hidden = v !== name;
@@ -1221,6 +1233,12 @@ function init() {
       $("#filter-era").value = kind === "new" ? "2020" : "0";
       searchResults = null; switchView("explore"); renderExplore();
     }
+  }));
+
+  $$("[data-seen-filter]").forEach((chip) => chip.addEventListener("click", () => {
+    $$("[data-seen-filter]").forEach((c) => c.classList.toggle("is-active", c === chip));
+    seenFilter = chip.dataset.seenFilter;
+    renderSeen();
   }));
 
   // Watchlist filter chips

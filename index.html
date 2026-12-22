@@ -165,8 +165,8 @@
       <span class="screen-count" id="watchlist-subtitle"></span></div>
     <div class="chips" role="group" aria-label="Watchlist filter">
       <button class="chip is-active" data-wl-filter="all">All</button>
-      <button class="chip" data-wl-filter="short">Under 2 hours</button>
-      <button class="chip" data-wl-filter="top">Top matches</button>
+      <button class="chip" data-wl-filter="short">To watch</button>
+      <button class="chip" data-wl-filter="top">Prioritized</button>
     </div>
     <div class="watchlist-actions">
       <button class="btn btn-primary" id="pick-tonight">🎲 Pick one for tonight</button>
@@ -193,6 +193,12 @@
     <div class="screen-head"><h2>Seen</h2>
       <span class="screen-count" id="seen-subtitle"></span></div>
     <div class="stat-row" id="seen-stats"></div>
+    <div class="chips" role="group" aria-label="Seen filter">
+      <button class="chip is-active" data-seen-filter="all">All</button>
+      <button class="chip" data-seen-filter="rated">Rated</button>
+      <button class="chip" data-seen-filter="recent">Recently seen</button>
+      <button class="chip" data-seen-filter="highest">Highest</button>
+    </div>
     <div class="list" id="watched-grid"></div>
     <div class="empty" id="seen-empty" hidden>
       <p>No rated films yet.</p>
