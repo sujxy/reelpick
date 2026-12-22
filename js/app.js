@@ -668,7 +668,7 @@ function renderSeen() {
   const watched = Object.values(state.watched);
   const rated = watched.filter((m) => state.ratings[m.id]);
   const avg = rated.length
-    ? (rated.reduce((a, m) => a + state.ratings[m.id], 0) / rated.length) : 0;
+    ? (rated.reduce((a, m) => a + state.ratings[m.id], 0) / rated.length) * 2 : 0;
   const clarity = R.tasteConfidence(profileEntries());
   $("#seen-subtitle").textContent = watched.length
     ? `${watched.length} rated movie${watched.length === 1 ? "" : "s"}` : "";

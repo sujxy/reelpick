@@ -662,5 +662,5 @@ body.is-dark-list .list .mini-btn.is-loved { background: #f6ddd8;
 .user-rating { position: absolute; top: .3rem; right: 2.1rem;
   font-family: var(--font-head); font-weight: 850; color: #c47f12; }
 .row-menu { position: absolute; top: -.05rem; right: .1rem; background: none;
-  border: 0; font-size: 1.15rem; font-weight: 900; color: #8a7a63;
+  border: 0; font-size: 1.15rem; font-weight: 900; color: #5d5040;
   cursor: pointer; padding: .2rem .35rem; letter-spacing: .08em; }
