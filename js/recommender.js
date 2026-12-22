@@ -129,7 +129,8 @@
   // Score one film. Returns { score, match, parts } — match is a friendly
   // 55..99 percentage, calibrated so a decent pick reads ~75%.
   function score(movie, ctx) {
-    const { profile, hasProfile, mood = "any", maxRuntime = 0 } = ctx;
+    const { profile, hasProfile, mood = "any", maxRuntime = 0,
+            prefGenres = [] } = ctx;
     const sim = hasProfile ? cosine(vectorize(movie), profile) : 0;
     const q = quality(movie);
     const mf = moodFit(movie, mood);
@@ -137,16 +138,21 @@
     const pop = Math.min(1, Math.log10(1 + (movie.popularity || 0)) / 2.6);
     const novelty = q * (1 - pop); // hidden-gem signal
 
+    // Explicit genre preferences from taste setup: a gentle nudge that
+    // matters most before swipe history exists.
+    const prefFit = prefGenres.length
+      ? Math.min(1, (movie.genres || []).filter((g) => prefGenres.includes(g)).length / 1.5)
+      : 0.5;
     let s;
     if (hasProfile) {
-      s = 0.46 * sim + 0.22 * q + 0.17 * mf + 0.08 * rf + 0.07 * novelty;
+      s = 0.44 * sim + 0.21 * q + 0.16 * mf + 0.08 * rf + 0.06 * novelty + 0.05 * prefFit;
     } else {
       // Cold start: lean on quality + tonight's mood, still surface gems.
-      s = 0.42 * q + 0.33 * mf + 0.12 * rf + 0.13 * novelty;
+      s = 0.36 * q + 0.28 * mf + 0.11 * rf + 0.11 * novelty + 0.14 * prefFit;
     }
     const match = Math.round(55 + 44 / (1 + Math.exp(-(s - 0.42) * 7)));
     return { score: s, match: Math.min(99, match),
-             parts: { sim, quality: q, mood: mf, runtime: rf, novelty } };
+             parts: { sim, quality: q, mood: mf, runtime: rf, novelty, prefFit } };
   }
 
   // Maximal Marginal Relevance: greedily pick the next film balancing

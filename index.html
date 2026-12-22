@@ -3,38 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ReelPick — stop scrolling, start watching</title>
-<meta name="description" content="ReelPick learns your taste from films you love and recommends what to watch tonight — by mood, runtime and hidden-gem factor. Free, open source, no account.">
-<meta name="theme-color" content="#0e1116">
+<title>ReelPick — movie recommendations that get you</title>
+<meta name="description" content="A more cinematic way to find your next favourite film. Personalised recommendations, thoughtful discovery, and a watchlist that actually fits your taste. Free, open source, no account.">
+<meta name="theme-color" content="#f7f0e1">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ReelPick">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,500;0,600;0,700;0,800;0,900;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#" data-nav="swipe" aria-label="ReelPick home">
-    <span class="brand-mark" aria-hidden="true">▶</span> Reel<span>Pick</span>
+  <a class="brand" href="#" data-nav="foryou" aria-label="ReelPick home">
+    <span class="brand-mark" aria-hidden="true">▶</span> ReelPick
   </a>
-  <nav class="tabs" role="tablist" aria-label="Main">
-    <button role="tab" data-nav="swipe" class="tab is-active">Swipe</button>
-    <button role="tab" data-nav="foryou" class="tab">For you</button>
-    <button role="tab" data-nav="explore" class="tab">Explore</button>
-    <button role="tab" data-nav="watchlist" class="tab">Watchlist
-      <span class="badge" id="watchlist-count" hidden>0</span></button>
-  </nav>
   <button class="icon-btn" id="open-settings" aria-label="Settings and data">⚙</button>
 </header>
 
 <main>
-  <!-- ============ SWIPE ============ -->
-  <section id="view-swipe" class="view">
+  <!-- ============ DISCOVER ============ -->
+  <section id="view-foryou" class="view">
+    <div class="chips discover-chips" role="group" aria-label="Discover filters">
+      <button class="chip is-active" data-discover="foryou">For you</button>
+      <button class="chip" data-discover="explore">Explore</button>
+      <button class="chip" data-discover="new">New</button>
+      <button class="chip" data-discover="classics">Classics</button>
+    </div>
+    <div class="hero" id="hero">
+      <div class="hero-backdrop" id="hero-backdrop"></div>
+      <div class="hero-body">
+        <p class="eyebrow">Today's pick</p>
+        <h1 id="hero-title">What are we watching tonight?</h1>
+        <p class="hero-meta" id="hero-meta"></p>
+        <p class="hero-reason" id="hero-reason"></p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="hero-watchlist">+ Watchlist</button>
+          <button class="btn btn-play" id="hero-details" aria-label="Film details">▶</button>
+          <button class="btn btn-ghost-light" id="hero-shuffle">↻ Another</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>More for your taste</h2>
+        <button class="see-all" data-nav="swipe">Decide →</button></div>
+      <div class="rail" id="foryou-grid"></div>
+    </section>
+
+    <section class="rail-block" id="because-block" hidden>
+      <div class="rail-head"><h2 id="because-title"></h2></div>
+      <div class="rail" id="because-rail"></div>
+    </section>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>Hidden gems</h2>
+        <span class="hint">highly rated, underseen</span></div>
+      <div class="rail" id="gems-rail"></div>
+    </section>
+
+    <section class="rail-block">
+      <div class="rail-head"><h2>Wild cards</h2>
+        <span class="hint">a little outside your usual</span></div>
+      <div class="rail" id="wild-rail"></div>
+    </section>
+  </section>
+
+  <!-- ============ DECIDE ============ -->
+  <section id="view-swipe" class="view" hidden>
+    <div class="screen-head">
+      <h2>Decide</h2>
+      <span class="screen-count" id="deck-count"></span>
+    </div>
     <div class="panel" id="tonight-panel">
-      <h2>Set the mood</h2>
       <div class="chips" id="mood-chips" role="group" aria-label="Mood"></div>
       <div class="tonight-row">
         <label class="field">Time you've got
@@ -51,11 +97,7 @@
     </div>
 
     <div class="deck-head">
-      <div>
-        <h2>Swipe to discover</h2>
-        <p class="hint">Right = watchlist · Left = pass · ♥ = loved it · ↑ = seen it, rate it.
-          Every swipe teaches ReelPick your taste.</p>
-      </div>
+      <p class="hint deck-hint">Right = watchlist · Left = pass · ♥ = loved · ↑ = seen it</p>
       <div class="deck-stats">
         <div class="confidence">
           <span id="confidence-label">Taste confidence 0%</span>
@@ -67,32 +109,121 @@
     </div>
     <p class="learning-line" id="learning-line" aria-live="polite"></p>
     <div class="deck-wrap">
-    <div class="deck" id="deck"></div>
-    <div class="deck-actions" id="deck-actions">
-      <button class="deck-btn deck-pass" data-deck="pass" aria-label="Pass (left arrow)">✕<span>Pass</span></button>
-      <button class="deck-btn deck-seen" data-deck="seen" aria-label="Seen it (up arrow)">★<span>Seen it</span></button>
-      <button class="deck-btn deck-love" data-deck="love" aria-label="Loved it">♥<span>Loved it</span></button>
-      <button class="deck-btn deck-save" data-deck="watchlist" aria-label="Add to watchlist (right arrow)">🔖<span>Watchlist</span></button>
+      <div class="deck" id="deck"></div>
+      <div class="deck-actions" id="deck-actions">
+        <button class="deck-btn deck-pass" data-deck="pass" aria-label="Not for me (left arrow)">✕<span>Not for me</span></button>
+        <button class="deck-btn deck-seen" data-deck="seen" aria-label="Seen it (up arrow)">★<span>Seen it</span></button>
+        <button class="deck-btn deck-love" data-deck="love" aria-label="Loved it">♥<span>Loved</span></button>
+        <button class="deck-btn deck-save" data-deck="watchlist" aria-label="Looks good, add to watchlist (right arrow)">✓<span>Looks good</span></button>
+      </div>
     </div>
-    </div>
-    <p class="hint deck-keys">Keyboard: ← pass · → watchlist · ↑ seen it · L loved it · U undo</p>
+    <p class="hint deck-keys">Keyboard: ← pass · → watchlist · ↑ seen it · L loved · U undo</p>
   </section>
 
-  <!-- ============ FOR YOU ============ -->
-  <section id="view-foryou" class="view" hidden>
-    <div class="hero" id="hero">
-      <div class="hero-backdrop" id="hero-backdrop"></div>
-      <div class="hero-body">
-        <p class="eyebrow">Tonight's pick</p>
-        <h1 id="hero-title">What are we watching tonight?</h1>
-        <p class="hero-meta" id="hero-meta"></p>
-        <p class="hero-reason" id="hero-reason"></p>
-        <div class="hero-actions">
-          <button class="btn btn-primary" id="hero-watchlist">+ Watchlist</button>
-          <button class="btn" id="hero-details">Details</button>
-          <button class="btn btn-ghost" id="hero-shuffle">↻ Another one</button>
+  <!-- ============ EXPLORE ============ -->
+  <section id="view-explore" class="view" hidden>
+    <div class="screen-head"><h2>Explore</h2></div>
+    <div class="search-row">
+      <input type="search" id="search-input" placeholder="Search movies, people, or themes"
+             autocomplete="off" aria-label="Search films">
+      <button class="btn btn-primary" id="search-btn">Search</button>
+    </div>
+    <h3 class="section-label">Browse by mood</h3>
+    <div class="tile-grid" id="mood-tiles"></div>
+    <h3 class="section-label">Browse by genre</h3>
+    <div class="tile-grid" id="genre-tiles"></div>
+    <div class="filters">
+      <label class="field">Genre <select id="filter-genre"><option value="">All genres</option></select></label>
+      <label class="field">Era
+        <select id="filter-era">
+          <option value="">Any era</option>
+          <option value="2020">2020s</option><option value="2010">2010s</option>
+          <option value="2000">2000s</option><option value="1990">1990s</option>
+          <option value="1980">1980s</option><option value="0">Before 1980</option>
+        </select></label>
+      <label class="field">Min. rating
+        <select id="filter-rating">
+          <option value="0">Any</option><option value="7">7.0+</option>
+          <option value="7.5">7.5+</option><option value="8">8.0+</option>
+        </select></label>
+      <label class="field">Sort
+        <select id="filter-sort">
+          <option value="match">Best match for me</option>
+          <option value="rating">Highest rated</option>
+          <option value="popular">Most popular</option>
+          <option value="newest">Newest</option>
+          <option value="shortest">Shortest</option>
+          <option value="gem">Hidden gems</option>
+        </select></label>
+    </div>
+    <p class="hint" id="explore-status"></p>
+    <div class="grid" id="explore-grid"></div>
+    <div class="load-more-row">
+      <button class="btn" id="explore-more">Load more films</button>
+    </div>
+  </section>
+
+  <!-- ============ WATCHLIST ============ -->
+  <section id="view-watchlist" class="view" hidden>
+    <div class="screen-head"><h2>Watchlist</h2>
+      <span class="screen-count" id="watchlist-subtitle"></span></div>
+    <div class="chips" role="group" aria-label="Watchlist filter">
+      <button class="chip is-active" data-wl-filter="all">All</button>
+      <button class="chip" data-wl-filter="short">Under 2 hours</button>
+      <button class="chip" data-wl-filter="top">Top matches</button>
+    </div>
+    <div class="watchlist-actions">
+      <button class="btn btn-primary" id="pick-tonight">🎲 Pick one for tonight</button>
+      <button class="btn" data-nav="explore">+ Add movie</button>
+    </div>
+    <p class="pick-result" id="pick-result" aria-live="polite"></p>
+    <div class="list" id="watchlist-grid"></div>
+    <div class="empty" id="watchlist-empty" hidden>
+      <p>Nothing here yet.</p>
+      <p class="hint">Swipe right on a film and it'll wait for you here.</p>
+      <button class="btn btn-primary" data-nav="swipe">Start deciding</button>
+    </div>
+    <div class="data-actions">
+      <button class="btn btn-ghost btn-small" id="export-btn">Export</button>
+      <label class="btn btn-ghost btn-small file-btn">Import
+        <input type="file" id="import-file" accept="application/json" hidden></label>
+      <button class="btn btn-ghost btn-small" id="share-btn">Copy share link</button>
+    </div>
+    <p class="hint" id="watchlist-hint"></p>
+  </section>
+
+  <!-- ============ SEEN ============ -->
+  <section id="view-seen" class="view" hidden>
+    <div class="screen-head"><h2>Seen</h2>
+      <span class="screen-count" id="seen-subtitle"></span></div>
+    <div class="stat-row" id="seen-stats"></div>
+    <div class="list" id="watched-grid"></div>
+    <div class="empty" id="seen-empty" hidden>
+      <p>No rated films yet.</p>
+      <p class="hint">In Decide, swipe up on films you've seen and rate them —
+        your stars are the strongest signal ReelPick gets.</p>
+      <button class="btn btn-primary" data-nav="swipe">Rate some films</button>
+    </div>
+  </section>
+
+  <!-- ============ PROFILE / YOUR TASTE ============ -->
+  <section id="view-profile" class="view" hidden>
+    <div class="screen-head"><h2>Your Taste</h2></div>
+    <div class="panel profile-panel">
+      <div class="profile-top">
+        <div class="profile-avatar" aria-hidden="true">▶</div>
+        <div>
+          <p class="profile-confidence"><strong id="profile-confidence">0%</strong>
+            <span>Taste confidence</span></p>
+          <span class="confidence-bar wide"><span id="profile-confidence-fill"></span></span>
         </div>
       </div>
+      <p class="hint">Here's what we've learned about you.</p>
+      <h3 class="section-label">Favourite genres</h3>
+      <div class="chips" id="profile-genres"></div>
+      <h3 class="section-label">Your vibes</h3>
+      <div class="chips" id="profile-vibes"></div>
+      <div class="stat-row" id="profile-stats"></div>
     </div>
 
     <div class="panel" id="taste-panel">
@@ -103,109 +234,69 @@
       <button class="btn btn-ghost" id="taste-more">Show different films</button>
     </div>
 
-    <section class="rail-block">
-      <div class="rail-head"><h2>Top picks for you</h2>
-        <span class="hint">ranked by taste match, quality &amp; tonight's mood</span></div>
-      <div class="grid" id="foryou-grid"></div>
-    </section>
-
-    <section class="rail-block" id="because-block" hidden>
-      <div class="rail-head"><h2 id="because-title"></h2></div>
-      <div class="rail" id="because-rail"></div>
-    </section>
-
-    <section class="rail-block">
-      <div class="rail-head"><h2>Hidden gems</h2>
-        <span class="hint">highly rated, not enough people have seen them</span></div>
-      <div class="rail" id="gems-rail"></div>
-    </section>
-
-    <section class="rail-block">
-      <div class="rail-head"><h2>Wild cards</h2>
-        <span class="hint">a little outside your usual — on purpose</span></div>
-      <div class="rail" id="wild-rail"></div>
-    </section>
-  </section>
-
-  <!-- ============ EXPLORE ============ -->
-  <section id="view-explore" class="view" hidden>
     <div class="panel">
-      <h2>Explore films</h2>
-      <div class="search-row">
-        <input type="search" id="search-input" placeholder="Search any film… e.g. Nolan, Parasite, 3 Idiots"
-               autocomplete="off" aria-label="Search films">
-        <button class="btn btn-primary" id="search-btn">Search</button>
+      <h2>Recommendation tuning</h2>
+      <p class="hint">Adjust how we pick movies for you.</p>
+      <div class="settings-actions">
+        <button class="btn" id="redo-setup">Redo taste setup</button>
+        <button class="btn" id="profile-export">Export watchlist &amp; taste (JSON)</button>
+        <button class="btn btn-danger" id="profile-reset">Reset everything</button>
       </div>
-      <div class="filters">
-        <label class="field">Genre <select id="filter-genre"><option value="">All genres</option></select></label>
-        <label class="field">Era
-          <select id="filter-era">
-            <option value="">Any era</option>
-            <option value="2020">2020s</option><option value="2010">2010s</option>
-            <option value="2000">2000s</option><option value="1990">1990s</option>
-            <option value="1980">1980s</option><option value="0">Before 1980</option>
-          </select></label>
-        <label class="field">Min. rating
-          <select id="filter-rating">
-            <option value="0">Any</option><option value="7">7.0+</option>
-            <option value="7.5">7.5+</option><option value="8">8.0+</option>
-          </select></label>
-        <label class="field">Sort
-          <select id="filter-sort">
-            <option value="match">Best match for me</option>
-            <option value="rating">Highest rated</option>
-            <option value="popular">Most popular</option>
-            <option value="newest">Newest</option>
-            <option value="shortest">Shortest</option>
-            <option value="gem">Hidden gems</option>
-          </select></label>
-      </div>
-      <p class="hint" id="explore-status"></p>
     </div>
-    <div class="grid" id="explore-grid"></div>
-    <div class="load-more-row">
-      <button class="btn" id="explore-more">Load more films</button>
-    </div>
-  </section>
-
-  <!-- ============ WATCHLIST ============ -->
-  <section id="view-watchlist" class="view" hidden>
-    <div class="panel">
-      <h2>Your watchlist</h2>
-      <p class="hint" id="watchlist-hint">Saved in your browser only. Export it any time —
-        it's your data.</p>
-      <div class="watchlist-actions">
-        <button class="btn btn-primary" id="pick-tonight">🎲 Pick one for tonight</button>
-        <button class="btn" id="export-btn">Export</button>
-        <label class="btn file-btn">Import
-          <input type="file" id="import-file" accept="application/json" hidden></label>
-        <button class="btn btn-ghost" id="share-btn">Copy share link</button>
-      </div>
-      <p class="pick-result" id="pick-result" aria-live="polite"></p>
-    </div>
-    <div class="grid" id="watchlist-grid"></div>
-    <div class="empty" id="watchlist-empty" hidden>
-      <p>Nothing here yet.</p>
-      <p class="hint">Tap <strong>+ Watchlist</strong> on any film and it'll wait for you here.</p>
-      <button class="btn btn-primary" data-nav="swipe">Start swiping</button>
-    </div>
-    <section class="rail-block" id="watched-block" hidden>
-      <div class="rail-head"><h2>Watched</h2>
-        <span class="hint">rate them — your stars sharpen future picks</span></div>
-      <div class="grid" id="watched-grid"></div>
-    </section>
   </section>
 </main>
 
 <footer>
-  <p><strong>ReelPick</strong> is free &amp; open source (MIT). Film data and posters via
-    <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Cinemeta</a>,
+  <p><strong>ReelPick</strong> — movie recommendations that get you. Free &amp; open source (MIT).
+    Film data via <a href="https://v3-cinemeta.strem.io/manifest.json" target="_blank" rel="noopener">Cinemeta</a>,
     Stremio's official open addon — no API key, no account, no tracking.
-    Your taste profile and watchlist never leave this browser.</p>
-  <p class="hint">How picks work: content-based filtering over genre, director, cast and
-    synopsis, blended with a quality prior, tonight's mood, a hidden-gem bonus and
-    diversity re-ranking (MMR). <a href="https://github.com/sujxy/reelpick" target="_blank" rel="noopener">Read the code</a>.</p>
+    Your taste profile and watchlist never leave this browser.
+    <a href="https://github.com/sujxy/reelpick" target="_blank" rel="noopener">Read the code</a>.</p>
 </footer>
+
+<nav class="tabs" role="tablist" aria-label="Main">
+  <button role="tab" data-nav="foryou" class="tab is-active"><span class="tab-icon">⌂</span>Discover</button>
+  <button role="tab" data-nav="swipe" class="tab"><span class="tab-icon">◎</span>Decide</button>
+  <button role="tab" data-nav="watchlist" class="tab"><span class="tab-icon">🔖</span>Watchlist
+    <span class="badge" id="watchlist-count" hidden>0</span></button>
+  <button role="tab" data-nav="seen" class="tab"><span class="tab-icon">★</span>Seen</button>
+  <button role="tab" data-nav="profile" class="tab"><span class="tab-icon">◉</span>Profile</button>
+</nav>
+
+<!-- ============ ONBOARDING ============ -->
+<div class="onboarding" id="onboarding" hidden>
+  <div class="onboard-card" id="onboard-splash">
+    <p class="brand onboard-brand"><span class="brand-mark">▶</span> ReelPick</p>
+    <div class="onboard-art" aria-hidden="true">
+      <span class="art-circle art-red"></span>
+      <span class="art-circle art-amber"></span>
+      <span class="art-reel"></span>
+    </div>
+    <h1>Movies that<br>match <em>your taste.</em></h1>
+    <p class="hint">Find films that feel right for you. Rate what you've seen,
+      tell us your vibe, and get personalised recommendations that get better over time.</p>
+    <button class="btn btn-primary btn-big" id="onboard-start">Get started →</button>
+    <button class="btn btn-ghost" id="onboard-skip">Skip for now</button>
+  </div>
+  <div class="onboard-card" id="onboard-setup" hidden>
+    <h1 class="setup-title">Let's set up<br>your taste.</h1>
+    <p class="hint">Pick a few to get started. You can always change them later.</p>
+    <h3 class="section-label">Genres <span>(pick up to 5)</span></h3>
+    <div class="chips" id="setup-genres"></div>
+    <h3 class="section-label">Moods <span>(pick a few)</span></h3>
+    <div class="chips" id="setup-moods"></div>
+    <h3 class="section-label">Runtime</h3>
+    <div class="chips" id="setup-runtime">
+      <button class="chip" data-runtime="0">Any</button>
+      <button class="chip" data-runtime="95">&lt; 90 min</button>
+      <button class="chip is-active" data-runtime="120">&lt; 120 min</button>
+      <button class="chip" data-runtime="180">&gt; 120 min</button>
+    </div>
+    <h3 class="section-label">Vibe</h3>
+    <div class="chips" id="setup-vibes"></div>
+    <button class="btn btn-primary btn-big" id="onboard-continue">Continue →</button>
+  </div>
+</div>
 
 <!-- ============ DETAIL MODAL ============ -->
 <div class="modal-backdrop" id="modal-backdrop" hidden>

@@ -13,7 +13,8 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 /* ---------------- state ---------------- */
 const blankState = () => ({
   liked: {}, watchlist: {}, passed: {}, watched: {}, ratings: {},
-  mood: "any", maxRuntime: 0,
+  mood: "any", maxRuntime: 0, onboarded: false,
+  prefGenres: [], prefVibes: [],
 });
 let state = loadState();
 function loadState() {
@@ -144,6 +145,7 @@ function tasteContext() {
     hasProfile: positives >= 2,
     mood: state.mood,
     maxRuntime: state.maxRuntime,
+    prefGenres: state.prefGenres || [],
     liked: Object.values(state.liked),
   };
 }
@@ -406,6 +408,8 @@ function renderDeck() {
       swipeCardHTML(top, true);
     attachDrag(deck.querySelector(".swipe-card.is-top"));
   }
+  $("#deck-count").textContent = deckQueue.length
+    ? `${sessionSwipes + 1} · ${deckQueue.length} in deck` : "";
   const confidence = R.tasteConfidence(profileEntries());
   $("#confidence-label").textContent = `Taste confidence ${confidence}%`;
   $("#confidence-fill").style.width = `${confidence}%`;
@@ -484,6 +488,7 @@ function deckAct(action, stars = 0) {
     renderDeck();
     renderForYou();
     if (!$("#view-watchlist").hidden) renderWatchlist();
+    if (!$("#view-seen").hidden) renderSeen();
   };
   if (card && action !== "rated") {
     card.classList.add("is-flying");
@@ -638,19 +643,63 @@ function updateWatchlistBadge() {
 }
 function renderWatchlist() {
   const ctx = tasteContext();
-  const items = Object.values(state.watchlist)
+  let items = Object.values(state.watchlist)
     .map((movie) => ({ movie, ...R.score(movie, ctx) }))
     .sort((a, b) => b.score - a.score);
+  if (wlFilter === "short") items = items.filter((i) => !i.movie.runtime || i.movie.runtime < 120);
+  if (wlFilter === "top") items = items.filter((i) => i.match >= 80);
   renderCards($("#watchlist-grid"), items, ctx, "watchlist");
   $("#watchlist-empty").hidden = items.length > 0;
   $("#watchlist-hint").textContent = items.length
     ? `${items.length} film${items.length === 1 ? "" : "s"} saved, best match first. ` +
       "Saved in your browser only — export any time, it's your data."
     : "Saved in your browser only. Export it any time — it's your data.";
-  const watched = Object.values(state.watched)
-    .map((movie) => ({ movie, match: null }));
-  $("#watched-block").hidden = watched.length === 0;
-  renderCards($("#watched-grid"), watched, null, "watched");
+  $("#watchlist-subtitle").textContent = items.length
+    ? `${items.length} movie${items.length === 1 ? "" : "s"}` : "";
+}
+let wlFilter = "all";
+function renderSeen() {
+  const watched = Object.values(state.watched);
+  const rated = watched.filter((m) => state.ratings[m.id]);
+  const avg = rated.length
+    ? (rated.reduce((a, m) => a + state.ratings[m.id], 0) / rated.length) : 0;
+  const clarity = R.tasteConfidence(profileEntries());
+  $("#seen-subtitle").textContent = watched.length
+    ? `${watched.length} rated movie${watched.length === 1 ? "" : "s"}` : "";
+  $("#seen-stats").innerHTML = `
+    <div class="stat"><strong>★ ${avg ? avg.toFixed(1) : "—"}</strong><span>Avg. rating</span></div>
+    <div class="stat"><strong>${watched.length}</strong><span>Watched</span></div>
+    <div class="stat"><strong>${clarity}%</strong><span>Taste clarity</span></div>`;
+  const items = watched
+    .map((movie) => ({ movie, match: null }))
+    .sort((a, b) => (state.ratings[b.movie.id] || 0) - (state.ratings[a.movie.id] || 0));
+  renderCards($("#watched-grid"), items, null, "watched");
+  $("#seen-empty").hidden = watched.length > 0;
+}
+function renderProfile() {
+  const confidence = R.tasteConfidence(profileEntries());
+  $("#profile-confidence").textContent = `${confidence}%`;
+  $("#profile-confidence-fill").style.width = `${confidence}%`;
+  const genreCounts = {};
+  [...Object.values(state.liked), ...Object.values(state.watchlist)]
+    .forEach((m) => (m.genres || []).forEach((g) =>
+      { genreCounts[g] = (genreCounts[g] || 0) + 1; }));
+  (state.prefGenres || []).forEach((g) =>
+    { genreCounts[g] = (genreCounts[g] || 0) + 2; });
+  const topGenres = Object.entries(genreCounts)
+    .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
+  $("#profile-genres").innerHTML = topGenres.length
+    ? topGenres.map((g) => `<span class="chip is-active">${esc(g)}</span>`).join("")
+    : `<span class="hint">Swipe and rate a few films and they'll appear here.</span>`;
+  const vibes = [...(state.prefVibes || []),
+    state.mood !== "any" ? R.MOODS[state.mood]?.label : null].filter(Boolean);
+  $("#profile-vibes").innerHTML = vibes.length
+    ? [...new Set(vibes)].map((v) => `<span class="chip">${esc(v)}</span>`).join("")
+    : `<span class="hint">Set a mood in Decide, or redo taste setup below.</span>`;
+  $("#profile-stats").innerHTML = `
+    <div class="stat"><strong>${Object.keys(state.liked).length}</strong><span>Loved</span></div>
+    <div class="stat"><strong>${Object.keys(state.watchlist).length}</strong><span>Watchlist</span></div>
+    <div class="stat"><strong>${Object.keys(state.watched).length}</strong><span>Seen</span></div>`;
 }
 
 function pickTonight() {
@@ -794,7 +843,7 @@ document.addEventListener("click", (e) => {
 
 /* ---------------- navigation ---------------- */
 function switchView(name) {
-  ["swipe", "foryou", "explore", "watchlist"].forEach((v) => {
+  ["foryou", "swipe", "explore", "watchlist", "seen", "profile"].forEach((v) => {
     $(`#view-${v}`).hidden = v !== name;
   });
   $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.nav === name));
@@ -802,12 +851,16 @@ function switchView(name) {
   if (name === "swipe") renderDeck();
   if (name === "explore") renderExplore();
   if (name === "watchlist") renderWatchlist();
+  if (name === "seen") renderSeen();
+  if (name === "profile") { renderProfile(); renderTaste(); }
 }
 function renderAll() {
   renderDeck();
   renderForYou();
   if (!$("#view-explore").hidden) renderExplore();
   if (!$("#view-watchlist").hidden) renderWatchlist();
+  if (!$("#view-seen").hidden) renderSeen();
+  if (!$("#view-profile").hidden) renderProfile();
   updateWatchlistBadge();
 }
 
@@ -867,6 +920,90 @@ async function importFromHash() {
   saveState(); renderAll(); switchView("watchlist");
   const ok = results.filter((r) => r.status === "fulfilled").length;
   toast(`Added ${ok} shared film${ok === 1 ? "" : "s"} to your watchlist`);
+}
+
+/* ---------------- onboarding ---------------- */
+const SETUP_GENRES = ["Drama", "Crime", "Sci-Fi", "Mystery", "Comedy",
+  "Romance", "Thriller", "Animation", "Action", "Horror"];
+const SETUP_MOODS = [["cozy", "Cozy"], ["mindbend", "Mind-bending"],
+  ["tearjerker", "Emotional"], ["adrenaline", "Thrilling"],
+  ["date", "Date night"], ["laugh", "Uplifting"]];
+const SETUP_VIBES = ["Visually stunning", "Character-driven", "Slow burn",
+  "Plot twists", "Feel-good", "Dark & gritty"];
+function chipGroup(el, items, selected, max) {
+  el.innerHTML = items.map(([value, label]) =>
+    `<button class="chip ${selected.includes(value) ? "is-active" : ""}"
+       data-value="${esc(value)}">${esc(label)}</button>`).join("");
+  el.onclick = (e) => {
+    const chip = e.target.closest("[data-value]");
+    if (!chip) return;
+    const active = el.querySelectorAll(".chip.is-active");
+    if (!chip.classList.contains("is-active") && max && active.length >= max) {
+      toast(`Pick up to ${max} — tap one to swap it out`);
+      return;
+    }
+    chip.classList.toggle("is-active");
+  };
+}
+const picked = (sel) => [...document.querySelectorAll(`${sel} .chip.is-active`)]
+  .map((c) => c.dataset.value);
+function showOnboarding(redo = false) {
+  chipGroup($("#setup-genres"), SETUP_GENRES.map((g) => [g, g]),
+    state.prefGenres || [], 5);
+  chipGroup($("#setup-moods"), SETUP_MOODS,
+    state.mood !== "any" ? [state.mood] : [], 3);
+  chipGroup($("#setup-vibes"), SETUP_VIBES.map((v) => [v, v]),
+    state.prefVibes || [], 3);
+  $$("#setup-runtime .chip").forEach((c) =>
+    c.classList.toggle("is-active",
+      parseInt(c.dataset.runtime, 10) === (state.maxRuntime || 0)));
+  $("#onboard-splash").hidden = redo;
+  $("#onboard-setup").hidden = !redo;
+  $("#onboarding").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+function hideOnboarding() {
+  $("#onboarding").hidden = true;
+  document.body.style.overflow = "";
+}
+function initOnboarding() {
+  $("#onboard-start").addEventListener("click", () => {
+    $("#onboard-splash").hidden = true;
+    $("#onboard-setup").hidden = false;
+  });
+  $("#onboard-skip").addEventListener("click", () => {
+    state.onboarded = true; saveState(); hideOnboarding();
+  });
+  $("#setup-runtime").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-runtime]");
+    if (!chip) return;
+    $$("#setup-runtime .chip").forEach((c) =>
+      c.classList.toggle("is-active", c === chip));
+  });
+  $("#onboard-continue").addEventListener("click", () => {
+    state.prefGenres = picked("#setup-genres");
+    state.prefVibes = picked("#setup-vibes");
+    const moods = picked("#setup-moods");
+    if (moods.length) state.mood = moods[0];
+    const runtime = document.querySelector("#setup-runtime .chip.is-active");
+    state.maxRuntime = runtime ? parseInt(runtime.dataset.runtime, 10) : 0;
+    state.onboarded = true;
+    saveState();
+    const runtimeSel = $("#max-runtime");
+    if ([...runtimeSel.options].some((o) => o.value === String(state.maxRuntime))) {
+      runtimeSel.value = String(state.maxRuntime);
+    }
+    $$("#mood-chips .chip").forEach((c) =>
+      c.classList.toggle("is-active", c.dataset.mood === state.mood));
+    hideOnboarding();
+    heroMovie = null; buildDeckQueue(); renderAll(); refreshPool();
+    switchView("swipe");
+    toast("Taste saved — your deck is tuned to it");
+  });
+  const hasSignals = Object.keys(state.liked).length ||
+    Object.keys(state.watchlist).length || Object.keys(state.watched).length;
+  if (!state.onboarded && !hasSignals) showOnboarding();
+  else if (!state.onboarded) { state.onboarded = true; saveState(); }
 }
 
 /* ---------------- wiring ---------------- */
@@ -1025,6 +1162,60 @@ function init() {
     else if (key === "l") deckAct("love");
     else if (key === "u") deckUndo();
   });
+
+  // Explore mood / genre tiles (poster-colour blocks)
+  const tileColours = ["#bf2a1e", "#6b7248", "#8a5a2b", "#3d4a63",
+    "#7a3b4f", "#b97a14", "#4c5a3a", "#93392c"];
+  const moodTiles = [["cozy", "Cozy", "warm & easy"], ["mindbend", "Mind-bending", "thinky picks"],
+    ["tearjerker", "Emotional", "have tissues ready"], ["adrenaline", "Thrilling", "pulse up"],
+    ["laugh", "Just laugh", "zero homework"], ["scared", "Scare me", "lights off"]];
+  $("#mood-tiles").innerHTML = moodTiles.map(([key, label, sub], i) =>
+    `<button class="tile" data-mood-tile="${key}"
+       style="background:${tileColours[i % tileColours.length]}">${label}<small>${sub}</small></button>`).join("");
+  const genreTiles = ["Drama", "Crime", "Sci-Fi", "Comedy", "Romance", "Thriller", "Animation", "Horror"];
+  $("#genre-tiles").innerHTML = genreTiles.map((g, i) =>
+    `<button class="tile" data-genre-tile="${g}"
+       style="background:${tileColours[(i + 3) % tileColours.length]}">${g}<small>browse ${g.toLowerCase()}</small></button>`).join("");
+  $("#mood-tiles").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-mood-tile]");
+    if (!t) return;
+    state.mood = t.dataset.moodTile; saveState();
+    $$("#mood-chips .chip").forEach((c) =>
+      c.classList.toggle("is-active", c.dataset.mood === state.mood));
+    heroMovie = null; buildDeckQueue(); renderAll(); refreshPool();
+    switchView("swipe");
+    toast(`Mood set: ${R.MOODS[state.mood].label} — deck updated`);
+  });
+  $("#genre-tiles").addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-genre-tile]");
+    if (!t) return;
+    $("#filter-genre").value = t.dataset.genreTile;
+    $("#filter-genre").dispatchEvent(new Event("change"));
+    $("#explore-grid").scrollIntoView({ behavior: "smooth" });
+  });
+
+  // Discover chips
+  $$("[data-discover]").forEach((chip) => chip.addEventListener("click", () => {
+    $$("[data-discover]").forEach((c) => c.classList.toggle("is-active", c === chip));
+    const kind = chip.dataset.discover;
+    if (kind === "explore") switchView("explore");
+    else if (kind === "new" || kind === "classics") {
+      $("#filter-era").value = kind === "new" ? "2020" : "0";
+      searchResults = null; switchView("explore"); renderExplore();
+    }
+  }));
+
+  // Watchlist filter chips
+  $$("[data-wl-filter]").forEach((chip) => chip.addEventListener("click", () => {
+    $$("[data-wl-filter]").forEach((c) => c.classList.toggle("is-active", c === chip));
+    wlFilter = chip.dataset.wlFilter;
+    renderWatchlist();
+  }));
+
+  initOnboarding();
+  $("#profile-export").addEventListener("click", exportData);
+  $("#profile-reset").addEventListener("click", () => $("#reset-btn").click());
+  $("#redo-setup").addEventListener("click", () => showOnboarding(true));
 
   // Restore saved films into the pool so they render/score offline.
   [state.liked, state.watchlist, state.watched].forEach((map) =>

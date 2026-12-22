@@ -137,3 +137,11 @@ test("learning chips sign the features a swipe taught", () => {
   assert.deepEqual(R.learningChips(inception, 1).slice(0, 1), ["+ Sci-Fi"]);
   assert.match(R.learningChips(inception, -1).join(" "), /− Christopher Nolan/);
 });
+
+test("taste-setup genre preferences nudge cold-start picks", () => {
+  const crime = film({ id: "tt0000020", genres: ["Crime"], rating: 8.0 });
+  const romance = film({ id: "tt0000021", genres: ["Romance"], rating: 8.0 });
+  const ctx = { profile: {}, hasProfile: false, mood: "any", maxRuntime: 0,
+    prefGenres: ["Crime", "Drama"] };
+  assert.ok(R.score(crime, ctx).score > R.score(romance, ctx).score);
+});

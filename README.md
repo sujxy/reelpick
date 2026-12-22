@@ -14,18 +14,20 @@ your browser's local storage and never leave your device.
 
 ## How it works
 
-1. **Swipe to discover** — every film is a dating-style profile card: artwork,
+1. **Set up your taste** — a splash + taste-setup flow (genres, moods,
+   runtime, vibe) seeds the recommender before your first swipe.
+2. **Swipe to discover** — every film is a dating-style profile card: artwork,
    a playful generated bio, cast/director chips, IMDb rating *and* a predicted
    personal rating ("For you ★4.4"). Swipe right to watchlist, left to pass,
    ♥ if you loved it, ↑ if you've seen it and want to rate it. Each gesture is
    a labelled training signal, and the deck re-ranks every 5 swipes.
-2. **Set the mood** — cozy, mind-bending, adrenaline, date night, scare me…
+3. **Set the mood** — cozy, mind-bending, adrenaline, date night, scare me…
    plus a time budget ("under 2 hours").
-3. **Get ranked picks** — Top picks, *Because you loved X*, Hidden gems and
+4. **Get ranked picks** — Top picks, *Because you loved X*, Hidden gems and
    Wild cards, each with a match % and a reason.
-4. **Save & decide** — build a watchlist, then hit **🎲 Pick one for tonight**
+5. **Save & decide** — build a watchlist, then hit **🎲 Pick one for tonight**
    for a weighted-random choice so the decision is finally made.
-5. **Rate what you watched** — your stars sharpen future picks.
+6. **Rate what you watched** — your stars sharpen future picks.
 
 Also: live search across the full catalogue, genre/era/rating filters,
 trailers, IMDb & Letterboxd links, export/import of your data as JSON, and
