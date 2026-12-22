@@ -846,7 +846,8 @@ function switchView(name) {
   ["foryou", "swipe", "explore", "watchlist", "seen", "profile"].forEach((v) => {
     $(`#view-${v}`).hidden = v !== name;
   });
-  $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.nav === name));
+  const navName = name === "explore" ? "foryou" : name;
+  $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.nav === navName));
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (name === "swipe") renderDeck();
   if (name === "explore") renderExplore();
