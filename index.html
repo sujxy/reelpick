@@ -74,13 +74,18 @@
     </section>
   </section>
 
-  <!-- ============ DECIDE ============ -->
+  <!-- ============ DECIDE (full-screen immersive) ============ -->
   <section id="view-swipe" class="view" hidden>
-    <div class="screen-head">
-      <h2>Decide</h2>
+    <div class="decide-top">
+      <button class="decide-back" data-nav="foryou" aria-label="Back to Discover">‹</button>
+      <span class="decide-title">Decide</span>
+      <button class="filter-pill" id="filter-pill" aria-expanded="false"
+        aria-controls="tonight-panel">Surprise me ▾</button>
       <span class="screen-count" id="deck-count"></span>
+      <button class="decide-undo" id="deck-undo" disabled aria-label="Undo last swipe">↩</button>
     </div>
-    <div class="panel" id="tonight-panel">
+    <div class="panel filter-sheet" id="tonight-panel" hidden>
+      <h3 class="section-label">Mood</h3>
       <div class="chips" id="mood-chips" role="group" aria-label="Mood"></div>
       <div class="tonight-row">
         <label class="field">Time you've got
@@ -94,30 +99,21 @@
         </label>
         <p class="hint" id="pool-status">Loading films…</p>
       </div>
+      <button class="btn btn-primary btn-big" id="filter-done">Done</button>
     </div>
-
-    <div class="deck-head">
-      <p class="hint deck-hint">Right = watchlist · Left = pass · ♥ = loved · ↑ = seen it</p>
-      <div class="deck-stats">
-        <div class="confidence">
-          <span id="confidence-label">Taste confidence 0%</span>
-          <span class="confidence-bar"><span id="confidence-fill"></span></span>
-        </div>
-        <p class="hint" id="deck-session"></p>
-        <button class="btn btn-ghost btn-small" id="deck-undo" disabled>↩ Undo</button>
-      </div>
-    </div>
-    <p class="learning-line" id="learning-line" aria-live="polite"></p>
+    <p class="learning-line" id="learning-line" aria-live="polite" hidden></p>
+    <p class="hint" id="deck-session" hidden></p>
+    <span id="confidence-label" hidden></span>
+    <span id="confidence-fill" hidden></span>
     <div class="deck-wrap">
       <div class="deck" id="deck"></div>
       <div class="deck-actions" id="deck-actions">
-        <button class="deck-btn deck-pass" data-deck="pass" aria-label="Not for me (left arrow)">✕<span>Not for me</span></button>
-        <button class="deck-btn deck-seen" data-deck="seen" aria-label="Seen it (up arrow)">★<span>Seen it</span></button>
-        <button class="deck-btn deck-love" data-deck="love" aria-label="Loved it">♥<span>Loved</span></button>
-        <button class="deck-btn deck-save" data-deck="watchlist" aria-label="Looks good, add to watchlist (right arrow)">✓<span>Looks good</span></button>
+        <button class="deck-btn deck-pass" data-deck="pass" aria-label="Not for me">✕</button>
+        <button class="deck-btn deck-seen" data-deck="seen" aria-label="Seen it, rate it">★</button>
+        <button class="deck-btn deck-love" data-deck="love" aria-label="Loved it">♥</button>
+        <button class="deck-btn deck-save" data-deck="watchlist" aria-label="Looks good, add to watchlist">✓</button>
       </div>
     </div>
-    <p class="hint deck-keys">Keyboard: ← pass · → watchlist · ↑ seen it · L loved · U undo</p>
   </section>
 
   <!-- ============ EXPLORE ============ -->

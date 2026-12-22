@@ -409,7 +409,7 @@ function renderDeck() {
     attachDrag(deck.querySelector(".swipe-card.is-top"));
   }
   $("#deck-count").textContent = deckQueue.length
-    ? `${sessionSwipes + 1} · ${deckQueue.length} in deck` : "";
+    ? `${sessionSwipes + 1} of ${sessionSwipes + deckQueue.length}` : "";
   const confidence = R.tasteConfidence(profileEntries());
   $("#confidence-label").textContent = `Taste confidence ${confidence}%`;
   $("#confidence-fill").style.width = `${confidence}%`;
@@ -843,6 +843,8 @@ document.addEventListener("click", (e) => {
 
 /* ---------------- navigation ---------------- */
 function switchView(name) {
+  document.body.classList.toggle("is-decide", name === "swipe");
+  if (name === "swipe") window.scrollTo(0, 0);
   ["foryou", "swipe", "explore", "watchlist", "seen", "profile"].forEach((v) => {
     $(`#view-${v}`).hidden = v !== name;
   });
@@ -1212,6 +1214,23 @@ function init() {
     wlFilter = chip.dataset.wlFilter;
     renderWatchlist();
   }));
+
+  const updateFilterPill = () => {
+    const moodLabel = R.MOODS[state.mood]?.label || "Surprise me";
+    const runtimeLabel = state.maxRuntime ? ` · < ${state.maxRuntime} min` : "";
+    $("#filter-pill").textContent = `${moodLabel}${runtimeLabel} ▾`;
+  };
+  updateFilterPill();
+  $("#filter-pill").addEventListener("click", () => {
+    const sheet = $("#tonight-panel");
+    sheet.hidden = !sheet.hidden;
+    $("#filter-pill").setAttribute("aria-expanded", String(!sheet.hidden));
+  });
+  $("#filter-done").addEventListener("click", () => {
+    $("#tonight-panel").hidden = true;
+    $("#filter-pill").setAttribute("aria-expanded", "false");
+  });
+  document.addEventListener("reelpick:filters", updateFilterPill);
 
   initOnboarding();
   $("#profile-export").addEventListener("click", exportData);
