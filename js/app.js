@@ -736,13 +736,28 @@ function openDetails(id) {
   const scored = R.score(m, ctx);
   $("#modal-hero").style.backgroundImage = `url("${m.background || m.poster}")`;
   $("#modal-title").textContent = m.title;
-  $("#modal-meta").textContent =
-    `${scored.match}% match  ·  ${metaLine(m)}` +
-    (m.rating ? `  ·  ★ ${m.rating.toFixed(1)}` : "") +
+  $("#modal-meta").textContent = metaLine(m) +
     (m.country ? `  ·  ${m.country}` : "");
+  $("#modal-pills").innerHTML =
+    (m.rating ? `<span class="movie-pill"><span class="pill-star">★</span> ${m.rating.toFixed(1)} <small>IMDb</small></span>` : "") +
+    `<span class="movie-pill match-pill">✦ ${scored.match}% taste match</span>`;
   $("#modal-reason").textContent = R.reasons(m, ctx).join("  ·  ");
   $("#modal-bio").textContent = R.funBio(m);
   $("#modal-desc").textContent = m.description || "";
+  const vibeChips = [...(m.genres || [])];
+  $("#modal-chips").innerHTML = vibeChips
+    .map((g) => `<span class="chip">${esc(g)}</span>`).join("");
+  $("#where-btn").href =
+    `https://www.justwatch.com/in/search?q=${encodeURIComponent(m.title)}`;
+  $("#modal-links").innerHTML =
+    (m.trailer ? `<a class="movie-link" target="_blank" rel="noopener"
+      href="https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer)}">▶ Trailer</a>` : "") +
+    `<a class="movie-link" target="_blank" rel="noopener"
+      href="https://www.imdb.com/title/${m.id}/">IMDb ↗</a>
+     <a class="movie-link" target="_blank" rel="noopener"
+      href="https://letterboxd.com/imdb/${m.id}/">Letterboxd ↗</a>
+     <button class="movie-link" data-action="pass" data-id="${m.id}">Not for me</button>`;
+  document.querySelector(".movie-page .modal").scrollTop = 0;
   $("#modal-credits").innerHTML =
     (m.director?.length ? `<strong>Directed by</strong> ${esc(m.director.join(", "))}<br>` : "") +
     (m.cast?.length ? `<strong>Starring</strong> ${esc(m.cast.join(", "))}<br>` : "") +
@@ -760,17 +775,14 @@ function renderModalActions() {
   if (!m) return;
   const saved = inMap("watchlist", m.id);
   const loved = inMap("liked", m.id);
+  const seen = inMap("watched", m.id);
   $("#modal-actions").innerHTML = `
-    <button class="btn ${saved ? "is-on" : "btn-primary"}" data-action="watchlist" data-id="${m.id}">
-      ${saved ? "✓ In watchlist" : "+ Watchlist"}</button>
-    <button class="btn" data-action="like" data-id="${m.id}">${loved ? "♥ Loved" : "♡ Love it"}</button>
-    <button class="btn btn-ghost" data-action="pass" data-id="${m.id}">Not for me</button>
-    ${m.trailer ? `<a class="btn" target="_blank" rel="noopener"
-      href="https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer)}">▶ Trailer</a>` : ""}
-    <a class="btn btn-ghost" target="_blank" rel="noopener"
-      href="https://www.imdb.com/title/${m.id}/">IMDb</a>
-    <a class="btn btn-ghost" target="_blank" rel="noopener"
-      href="https://letterboxd.com/imdb/${m.id}/">Letterboxd</a>`;
+    <button class="movie-action ${seen ? "is-on" : ""}" data-action="watched" data-id="${m.id}">
+      <span>✓</span>Seen</button>
+    <button class="movie-action action-loved ${loved ? "is-on" : ""}" data-action="like" data-id="${m.id}">
+      <span>${loved ? "♥" : "♡"}</span>Loved</button>
+    <button class="movie-action ${saved ? "is-on" : ""}" data-action="watchlist" data-id="${m.id}">
+      <span>🔖</span>${saved ? "Saved" : "Watchlist"}</button>`;
 }
 function renderStars() {
   const current = state.ratings[modalMovie?.id] || 0;

@@ -294,19 +294,29 @@
   </div>
 </div>
 
-<!-- ============ DETAIL MODAL ============ -->
-<div class="modal-backdrop" id="modal-backdrop" hidden>
+<!-- ============ MOVIE PAGE (full-screen) ============ -->
+<div class="modal-backdrop movie-page" id="modal-backdrop" hidden>
   <article class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <button class="icon-btn modal-close" id="modal-close" aria-label="Close">✕</button>
-    <div class="modal-hero" id="modal-hero"></div>
+    <div class="modal-hero" id="modal-hero">
+      <button class="movie-back" id="modal-close" aria-label="Back">‹</button>
+      <div class="movie-head">
+        <h2 id="modal-title"></h2>
+        <p class="modal-meta" id="modal-meta"></p>
+        <div class="movie-pills" id="modal-pills"></div>
+      </div>
+    </div>
     <div class="modal-body">
-      <h2 id="modal-title"></h2>
-      <p class="modal-meta" id="modal-meta"></p>
       <p class="modal-reason" id="modal-reason"></p>
-      <p class="modal-bio" id="modal-bio"></p>
       <p id="modal-desc"></p>
+      <p class="modal-bio" id="modal-bio"></p>
+      <div class="chips dark-chips" id="modal-chips"></div>
       <p class="modal-credits" id="modal-credits"></p>
-      <div class="modal-actions" id="modal-actions"></div>
+      <div class="where-row">
+        <span>Where to watch</span>
+        <a class="where-btn" id="where-btn" target="_blank" rel="noopener"
+           href="https://www.justwatch.com/in">Check availability ↗</a>
+      </div>
+      <div class="movie-links" id="modal-links"></div>
       <div class="rate-row" id="rate-row">
         <span>Seen it? Rate it:</span>
         <span class="stars" id="stars"></span>
@@ -314,6 +324,7 @@
       <h3>More like this</h3>
       <div class="rail rail-small" id="modal-similar"></div>
     </div>
+    <div class="movie-actions" id="modal-actions"></div>
   </article>
 </div>
 
