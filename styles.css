@@ -593,3 +593,11 @@ body.is-decide .deck-empty h3 { color: #fffaf0; }
 .movie-action.action-loved { background: var(--amber); }
 .movie-action.is-on { background: var(--olive); color: #fff; }
 .movie-action.action-loved.is-on { background: var(--red); }
+
+/* movie page polish */
+.rail-small .rating-chip { display: none; }
+.movie-back { position: fixed; z-index: 12;
+  left: max(.9rem, calc(50% - 320px + .9rem));
+  width: 2.6rem; height: 2.6rem; border-radius: 50%;
+  background: rgba(16,13,11,.55); backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px); }

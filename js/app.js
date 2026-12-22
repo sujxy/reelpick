@@ -742,7 +742,9 @@ function openDetails(id) {
     (m.rating ? `<span class="movie-pill"><span class="pill-star">★</span> ${m.rating.toFixed(1)} <small>IMDb</small></span>` : "") +
     `<span class="movie-pill match-pill">✦ ${scored.match}% taste match</span>`;
   $("#modal-reason").textContent = R.reasons(m, ctx).join("  ·  ");
-  $("#modal-bio").textContent = R.funBio(m);
+  // Bio without its trailing synopsis sentence (full synopsis sits above)
+  $("#modal-bio").textContent = R.funBio(m)
+    .split(/(?<=[.!?])\s+/).slice(0, -1).join(" ");
   $("#modal-desc").textContent = m.description || "";
   const vibeChips = [...(m.genres || [])];
   $("#modal-chips").innerHTML = vibeChips
