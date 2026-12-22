@@ -355,7 +355,7 @@ function swipeCardHTML(item, isTop) {
   return `<article class="swipe-card ${isTop ? "is-top" : "is-behind"}"
       data-deck-card="${m.id}" ${isTop ? "" : "aria-hidden='true'"}>
     <div class="swipe-media">
-      <img src="${esc(m.background || m.poster)}" alt="${esc(m.title)} artwork"
+      <img src="${esc(m.poster || m.background)}" alt="${esc(m.title)} artwork"
            onerror="this.style.display='none'">
       <span class="slot-chip">${esc(item.slot)}</span>
       <span class="match-chip">${item.match}% match</span>
@@ -1027,6 +1027,7 @@ function init() {
     renderDeck();
     renderForYou();
     refreshPool();
+    document.dispatchEvent(new Event("reelpick:filters"));
   });
   const runtimeSel = $("#max-runtime");
   runtimeSel.value = String(state.maxRuntime || 0);

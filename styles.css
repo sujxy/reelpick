@@ -480,6 +480,7 @@ body.is-decide .swipe-card::after { display: none; }
 body.is-decide .swipe-card.is-behind { transform: scale(.97) translateY(10px);
   opacity: .45; }
 body.is-decide .swipe-media { height: 100dvh; min-height: 100dvh; }
+body.is-decide .swipe-media img { object-position: center 18%; }
 body.is-decide .swipe-media::after {
   background: linear-gradient(180deg, rgba(16,12,9,.34), transparent 30%,
     transparent 52%, rgba(16,12,9,.88) 88%, #14100d); }
@@ -491,7 +492,7 @@ body.is-decide .slot-chip { top: calc(env(safe-area-inset-top) + 4.4rem); left: 
 body.is-decide .match-chip { top: calc(env(safe-area-inset-top) + 4.4rem); right: 1rem; }
 body.is-decide .stamp { top: 9rem; }
 body.is-decide .swipe-body { overflow: visible; background: var(--paper-2);
-  padding: 1.3rem 1.2rem 9rem; border-radius: 28px 28px 0 0; margin-top: -2rem;
+  padding: 1.3rem 1.2rem 7.2rem; border-radius: 28px 28px 0 0; margin-top: -2rem;
   position: relative; z-index: 2; }
 body.is-decide .swipe-desc { -webkit-line-clamp: unset; }
 .scroll-cue { position: absolute; left: 50%; transform: translateX(-50%);
