@@ -180,7 +180,10 @@
 
   // Human-readable "why this film" reasons.
   function reasons(movie, ctx) {
-    const { liked = [], mood = "any" } = ctx;
+    const { mood = "any" } = ctx;
+    // Never explain a film by itself: a loved film in Watchlist/Seen
+    // would otherwise read "Because you loved <its own title>".
+    const liked = (ctx.liked || []).filter((m) => m.id !== movie.id);
     const out = [];
     // Closest loved film by content similarity.
     let best = null, bestSim = 0;

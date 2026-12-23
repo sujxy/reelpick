@@ -650,7 +650,7 @@ body.is-dark-list .list .poster-wrap::after { content: ""; position: absolute;
 body.is-dark-list .list .card-body { padding: .15rem .35rem .15rem .85rem;
   position: relative; }
 body.is-dark-list .list .card-title { font-size: 1.06rem; color: #1d1712;
-  padding-right: 4.6rem; }
+  padding-right: 6.2rem; }
 body.is-dark-list .list .card-meta { color: #7c6f5c; }
 body.is-dark-list .list .card-reason { color: #9a8b74; }
 body.is-dark-list .list .card-actions { padding-top: .35rem; }
@@ -659,8 +659,12 @@ body.is-dark-list .list .mini-btn { background: rgba(255,253,247,.65);
   font-size: .76rem; }
 body.is-dark-list .list .mini-btn.is-loved { background: #f6ddd8;
   color: var(--red); border-color: #ecc4bc; }
-.user-rating { position: absolute; top: .3rem; right: 2.1rem;
-  font-family: var(--font-head); font-weight: 850; color: #c47f12; }
-.row-menu { position: absolute; top: -.05rem; right: .1rem; background: none;
-  border: 0; font-size: 1.15rem; font-weight: 900; color: #5d5040;
-  cursor: pointer; padding: .2rem .35rem; letter-spacing: .08em; }
+.user-rating { position: absolute; top: .42rem; right: 2.9rem;
+  font-family: var(--font-head); font-weight: 850; color: #a86a08;
+  white-space: nowrap; }
+.row-menu { position: absolute; top: -.15rem; right: -.1rem;
+  width: 2.5rem; height: 2.5rem; display: grid; place-items: center;
+  background: rgba(255,253,247,.75); border: 1px solid #ddd0b2;
+  border-radius: 999px; font-size: 1.15rem; font-weight: 900;
+  color: #3d3226; cursor: pointer; padding: 0 0 .35rem;
+  letter-spacing: .08em; }

@@ -145,3 +145,16 @@ test("taste-setup genre preferences nudge cold-start picks", () => {
     prefGenres: ["Crime", "Drama"] };
   assert.ok(R.score(crime, ctx).score > R.score(romance, ctx).score);
 });
+
+test("reasons never explain a film by itself", () => {
+  const reasons = R.reasons(inception,
+    { liked: [inception], mood: "any" });
+  assert.ok(!reasons.join(" ").includes("Because you loved Inception"),
+    `self-referential reason leaked: ${reasons.join(" | ")}`);
+  assert.ok(!reasons.join(" ").includes("More from Christopher Nolan"),
+    `self director reason leaked: ${reasons.join(" | ")}`);
+  // Another loved film still explains it.
+  const withOther = R.reasons(inception,
+    { liked: [inception, interstellar], mood: "any" });
+  assert.match(withOther.join(" "), /Interstellar/);
+});
